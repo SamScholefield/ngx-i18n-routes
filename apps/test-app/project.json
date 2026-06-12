@@ -1,20 +1,20 @@
 {
-  "$schema": "node_modules/nx/schemas/project-schema.json",
-  "name": "ngx-i18n-routes",
+  "name": "test-app",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
+  "sourceRoot": "apps/test-app/src",
+  "prefix": "app",
   "generators": {
     "@schematics/angular:component": {
       "style": "scss"
     }
   },
-  "sourceRoot": "src",
-  "prefix": "app",
   "targets": {
     "build": {
       "executor": "@angular/build:application",
       "options": {
-        "browser": "src/main.ts",
-        "tsConfig": "tsconfig.app.json",
+        "browser": "apps/test-app/src/main.ts",
+        "tsConfig": "apps/test-app/tsconfig.app.json",
         "inlineStyleLanguage": "scss",
         "assets": [
           {
@@ -23,7 +23,7 @@
           }
         ],
         "styles": [
-          "src/styles.scss"
+          "apps/test-app/src/styles.scss"
         ],
         "outputPath": "dist/ngx-i18n-routes"
       },
@@ -58,10 +58,10 @@
       "executor": "@angular/build:dev-server",
       "configurations": {
         "production": {
-          "buildTarget": "ngx-i18n-routes:build:production"
+          "buildTarget": "test-app:build:production"
         },
         "development": {
-          "buildTarget": "ngx-i18n-routes:build:development"
+          "buildTarget": "test-app:build:development"
         }
       },
       "defaultConfiguration": "development"

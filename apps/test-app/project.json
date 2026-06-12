@@ -19,7 +19,7 @@
         "assets": [
           {
             "glob": "**/*",
-            "input": "public"
+            "input": "apps/test-app/public"
           }
         ],
         "styles": [

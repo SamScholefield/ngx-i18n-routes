@@ -1,0 +1,77 @@
+{
+  "app": {
+    "name": "ngx-i18n-routes Gerüst"
+  },
+  "nav": {
+    "users": "Benutzer",
+    "admin": "Verwaltung",
+    "settings": "Einstellungen",
+    "messages": "Nachrichten"
+  },
+  "header": {
+    "signOut": "Abmelden"
+  },
+  "common": {
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "edit": "Bearbeiten",
+    "id": "ID"
+  },
+  "login": {
+    "title": "Anmelden",
+    "nameLabel": "Name",
+    "submit": "Anmelden"
+  },
+  "pageNotFound": {
+    "title": "Seite nicht gefunden",
+    "message": "Keine Route entspricht {{url}}.",
+    "goHome": "Zur Startseite"
+  },
+  "form": {
+    "discardChangesConfirm": "Ungespeicherte Änderungen verwerfen und Seite verlassen?"
+  },
+  "users": {
+    "list": {
+      "title": "Benutzer",
+      "createAction": "+ Benutzer erstellen"
+    },
+    "form": {
+      "createTitle": "Benutzer erstellen",
+      "editTitle": "Benutzer bearbeiten",
+      "nameLabel": "Name"
+    }
+  },
+  "admin": {
+    "list": {
+      "title": "Verwaltungsrollen",
+      "createAction": "+ Rolle erstellen"
+    },
+    "form": {
+      "createTitle": "Rolle erstellen",
+      "editTitle": "Rolle bearbeiten",
+      "roleLabel": "Rollenname"
+    }
+  },
+  "settings": {
+    "list": {
+      "title": "Einstellungen",
+      "createAction": "+ Einstellung hinzufügen"
+    },
+    "form": {
+      "createTitle": "Einstellung hinzufügen",
+      "editTitle": "Einstellung bearbeiten",
+      "labelLabel": "Bezeichnung"
+    }
+  },
+  "messages": {
+    "list": {
+      "title": "Nachrichten",
+      "createAction": "+ Verfassen"
+    },
+    "form": {
+      "createTitle": "Nachricht verfassen",
+      "editTitle": "Nachricht bearbeiten",
+      "subjectLabel": "Betreff"
+    }
+  }
+}

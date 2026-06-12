@@ -1,0 +1,77 @@
+{
+  "app": {
+    "name": "ngx-i18n-routes scaffold"
+  },
+  "nav": {
+    "users": "Users",
+    "admin": "Admin",
+    "settings": "Settings",
+    "messages": "Messages"
+  },
+  "header": {
+    "signOut": "Sign out"
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "id": "id"
+  },
+  "login": {
+    "title": "Sign in",
+    "nameLabel": "Name",
+    "submit": "Sign in"
+  },
+  "pageNotFound": {
+    "title": "Page not found",
+    "message": "No route matched {{url}}.",
+    "goHome": "Go home"
+  },
+  "form": {
+    "discardChangesConfirm": "You have unsaved changes. Discard and leave?"
+  },
+  "users": {
+    "list": {
+      "title": "Users",
+      "createAction": "+ Create user"
+    },
+    "form": {
+      "createTitle": "Create user",
+      "editTitle": "Edit user",
+      "nameLabel": "Name"
+    }
+  },
+  "admin": {
+    "list": {
+      "title": "Admin roles",
+      "createAction": "+ Create role"
+    },
+    "form": {
+      "createTitle": "Create role",
+      "editTitle": "Edit role",
+      "roleLabel": "Role name"
+    }
+  },
+  "settings": {
+    "list": {
+      "title": "Settings",
+      "createAction": "+ Add setting"
+    },
+    "form": {
+      "createTitle": "Add setting",
+      "editTitle": "Edit setting",
+      "labelLabel": "Label"
+    }
+  },
+  "messages": {
+    "list": {
+      "title": "Messages",
+      "createAction": "+ Compose"
+    },
+    "form": {
+      "createTitle": "Compose message",
+      "editTitle": "Edit message",
+      "subjectLabel": "Subject"
+    }
+  }
+}

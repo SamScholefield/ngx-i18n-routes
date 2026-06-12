@@ -2,7 +2,7 @@ import { inject, Injectable, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { Observable, Subject } from 'rxjs';
 
-import { SupportedLanguage, SUPPORTED_LANGUAGES } from '../../localized-routing';
+import { SupportedLanguage, SUPPORTED_LANGUAGES } from './route-dictionary';
 
 export type Language = SupportedLanguage;
 

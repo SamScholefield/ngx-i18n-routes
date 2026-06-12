@@ -3,7 +3,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { TranslatePipe } from '@ngx-translate/core';
 
 import { APP_PATHS } from '../../app.paths';
-import { LocalizedRoutePipe } from '../../localized-routing';
+import { LocalizedRoutePipe } from 'ngx-i18n-routes';
 import { AuthState } from '../auth/auth-state';
 import { Language, LanguageService } from '../i18n/language.service';
 

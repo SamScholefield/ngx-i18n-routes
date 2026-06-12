@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 
 import { APP_PATHS } from '../../../app.paths';
-import { LocalizedRoutePipe } from '../../../localized-routing';
+import { LocalizedRoutePipe } from 'ngx-i18n-routes';
 
 interface MessageRow {
   id: string;

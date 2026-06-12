@@ -8,9 +8,11 @@ import {
 import { provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 
+import { provideLocalizedRouting } from 'ngx-i18n-routes';
+
 import { routes } from './app.routes';
 import { AppLanguageProvider } from './core/i18n/app-language.provider';
-import { provideLocalizedRouting } from './localized-routing';
+import { LOCALIZED_ROUTING_APP_CONFIG } from './core/i18n/route-dictionary';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -30,6 +32,6 @@ export const appConfig: ApplicationConfig = {
     // AppLanguageProvider (not the library's NgxTranslateLanguageProvider) so
     // the URL service reads the language from LanguageService (synchronous,
     // persisted) instead of translate.currentLang (lags behind translate.use).
-    provideLocalizedRouting(AppLanguageProvider),
+    provideLocalizedRouting(AppLanguageProvider, LOCALIZED_ROUTING_APP_CONFIG),
   ],
 };

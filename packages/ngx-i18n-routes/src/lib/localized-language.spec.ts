@@ -1,0 +1,76 @@
+import { TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { LANGUAGE_ACTIVATOR } from './language-activator';
+import { LocalizedLanguage } from './localized-language';
+import { LOCALIZED_ROUTING_CONFIG, LocalizedRoutingConfig } from './localized-routing-config';
+
+type L = 'en' | 'de';
+
+const baseConfig: LocalizedRoutingConfig<L> = {
+  supportedLanguages: ['en', 'de'],
+  defaultLanguage: 'en',
+  dictionary: { users: { en: 'users', de: 'benutzer' } },
+  persistence: false,
+};
+
+function setup(config: LocalizedRoutingConfig<L> = baseConfig, activator = vi.fn()) {
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: LOCALIZED_ROUTING_CONFIG, useValue: config },
+      { provide: LANGUAGE_ACTIVATOR, useValue: activator },
+    ],
+  });
+  return { store: TestBed.inject(LocalizedLanguage), activator };
+}
+
+describe('LocalizedLanguage', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('defaults to the configured default language', () => {
+    expect(setup().store.current()).toBe('en');
+  });
+
+  it('set() updates the signal synchronously, before it activates and emits', () => {
+    const { store, activator } = setup();
+    const emitted: string[] = [];
+    store.changes.subscribe((l) => emitted.push(l));
+    let currentAtActivateTime: string | undefined;
+    activator.mockImplementation(() => (currentAtActivateTime = store.current()));
+
+    store.set('de');
+
+    expect(store.current()).toBe('de');
+    expect(currentAtActivateTime).toBe('de'); // signal set BEFORE activator runs (no lag)
+    expect(activator).toHaveBeenCalledWith('de');
+    expect(emitted).toEqual(['de']);
+  });
+
+  it('set() ignores no-ops and normalizes unsupported languages to the default', () => {
+    const { store, activator } = setup();
+    store.set('en'); // already active
+    store.set('fr' as L); // unsupported → default 'en' → still a no-op
+    expect(activator).not.toHaveBeenCalled();
+    expect(store.current()).toBe('en');
+  });
+
+  it('seed(): the URL language wins when nothing is stored, without emitting changes', () => {
+    const { store } = setup();
+    const emitted: string[] = [];
+    store.changes.subscribe((l) => emitted.push(l));
+
+    store.seed('de');
+
+    expect(store.current()).toBe('de');
+    expect(emitted).toEqual([]); // boot is not a user-driven change
+  });
+
+  it('seed(): a persisted choice wins over the URL', () => {
+    localStorage.setItem('ngx-i18n-routes:lang', 'de');
+    const { store } = setup({ ...baseConfig, persistence: { key: 'ngx-i18n-routes:lang' } });
+
+    store.seed('en'); // URL says 'en', storage says 'de'
+
+    expect(store.current()).toBe('de');
+  });
+});

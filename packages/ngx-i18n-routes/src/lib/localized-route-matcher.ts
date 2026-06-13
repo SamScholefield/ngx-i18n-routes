@@ -16,11 +16,12 @@
  * Why does this take the dictionary as an argument instead of using DI?
  *   Matchers are created at module-evaluation time, while the route arrays are
  *   being defined — there is no injection context there, so the dictionary
- *   cannot come from `inject(LOCALIZED_ROUTING_CONFIG)`. Pass your dictionary
- *   const explicitly (a one-line wrapper in your app avoids repeating it):
+ *   cannot come from `inject(LOCALIZED_ROUTING_CONFIG)`.
  *
- *     export const localizedMatcher = (token: RouteSegmentToken) =>
- *       createLocalizedSegmentMatcher(token, ROUTE_SEGMENT_DICTIONARY);
+ * This is a low-level building block. Most consumers never call it directly:
+ * `createLocalizedRouting(...).route(token, route?)` derives the matcher (and
+ * the `i18nToken` data tag) from a single token, with the dictionary already
+ * bound. Use this directly only for bespoke wiring.
  * ---------------------------------------------------------------------------
  */
 

@@ -7,7 +7,7 @@
  *   1. After every navigation (`NavigationEnd`) — normalises the bar so that
  *      deep links and Back/Forward into a stale-language entry are rewritten
  *      to the current language.
- *   2. On language change (the `LanguageProvider.languageChanges` stream) —
+ *   2. On language change (the `LocalizedLanguage.changes` stream) —
  *      hot-swaps the bar in place, WITHOUT navigating, so no component reloads
  *      and no new history entry is created.
  *
@@ -20,8 +20,8 @@
  * so Angular's stored navigation id and any custom state survive. Dropping it
  * would break scroll restoration and Back/Forward state.
  *
- * This service is i18n-library-agnostic: it depends only on the
- * {@link LANGUAGE_PROVIDER} port and the {@link LOCALIZED_ROUTING_CONFIG}
+ * This service is i18n-library-agnostic: it depends only on the library-owned
+ * {@link LocalizedLanguage} store and the {@link LOCALIZED_ROUTING_CONFIG}
  * token, never on a concrete translation library.
  * ---------------------------------------------------------------------------
  */
@@ -32,7 +32,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 
-import { LANGUAGE_PROVIDER } from './language-provider';
+import { LocalizedLanguage } from './localized-language';
 import { LOCALIZED_ROUTING_CONFIG } from './localized-routing-config';
 import { buildLocalizedUrlTree } from './localized-url-builder';
 
@@ -45,7 +45,7 @@ import { buildLocalizedUrlTree } from './localized-url-builder';
 export class LocalizedUrlService {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
-  private readonly languageProvider = inject(LANGUAGE_PROVIDER);
+  private readonly language = inject(LocalizedLanguage);
   private readonly config = inject(LOCALIZED_ROUTING_CONFIG);
   private readonly destroyRef = inject(DestroyRef);
   private readonly runningInBrowser = isPlatformBrowser(inject(PLATFORM_ID));
@@ -71,10 +71,10 @@ export class LocalizedUrlService {
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(() => this.rewriteAddressBar(this.languageProvider.getCurrentLanguage()));
+      .subscribe(() => this.rewriteAddressBar(this.language.current()));
 
     // Trigger 2: hot-swap when the language changes, without navigating.
-    this.languageProvider.languageChanges
+    this.language.changes
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((language) => this.rewriteAddressBar(language));
   }

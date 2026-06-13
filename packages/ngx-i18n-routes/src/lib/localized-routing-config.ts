@@ -1,19 +1,19 @@
 /**
  * localized-routing-config.ts
  * ---------------------------------------------------------------------------
- * The consumer-provided configuration contract.
+ * The resolved configuration the library runs on, plus its DI token.
  *
  * The library ships NO route dictionary, language list, or default language of
- * its own — all three are application data. The consumer declares them once,
- * passes them to `provideLocalizedRouting(adapter, config)`, and every DI-based
- * piece of the library (pipe, URL service, initializer) reads them through the
- * {@link LOCALIZED_ROUTING_CONFIG} token. Non-DI helpers (the route matcher)
- * take the dictionary as an explicit argument instead.
+ * its own — those are application data. A consumer declares them once via
+ * {@link createLocalizedRouting}, which resolves them (filling defaults) into a
+ * {@link LocalizedRoutingConfig} and binds it to {@link LOCALIZED_ROUTING_CONFIG}.
+ * Every DI-based piece of the library (the language store, pipe, URL service,
+ * initializer) reads config through that token. The non-DI route matcher takes
+ * the dictionary as an explicit argument instead (it is built at route-eval
+ * time, outside any injection context).
  *
  * The generic `TLanguage` parameter lets a consumer keep a narrow language
- * union (for example `'en' | 'de'`) end to end: TypeScript then enforces that
- * the dictionary has a spelling for every language and that the default
- * language is one of the supported ones.
+ * union (for example `'en' | 'de'`) end to end.
  * ---------------------------------------------------------------------------
  */
 
@@ -31,10 +31,10 @@ import { InjectionToken } from '@angular/core';
  * spelling, because each token represents exactly one consumed URL segment.
  *
  * @example
- * export const ROUTE_SEGMENT_DICTIONARY = {
+ * const dictionary = {
  *   users:  { en: 'users',  de: 'benutzer' },
  *   create: { en: 'create', de: 'erstellen' },
- * } as const satisfies RouteSegmentDictionary<'en' | 'de'>;
+ * } satisfies RouteSegmentDictionary<'en' | 'de'>;
  */
 export type RouteSegmentDictionary<TLanguage extends string = string> = Record<
   string,
@@ -42,8 +42,18 @@ export type RouteSegmentDictionary<TLanguage extends string = string> = Record<
 >;
 
 /**
- * Everything the library needs to know about the consuming application's
- * languages and route spellings.
+ * How the active language is persisted between visits. `false` disables it;
+ * otherwise the language is stored in `localStorage` under `key`.
+ */
+export type PersistenceConfig = false | { readonly key?: string };
+
+/**
+ * The resolved configuration bound to {@link LOCALIZED_ROUTING_CONFIG}.
+ *
+ * Consumers don't build this by hand — {@link createLocalizedRouting} produces
+ * it from the simpler setup object (filling `defaultLanguage`, `persistence`
+ * and `syncDocumentLang` defaults). It is exported for advanced/manual wiring
+ * and for the DI token's type.
  */
 export interface LocalizedRoutingConfig<TLanguage extends string = string> {
   /** Every language the application can render routes in. */
@@ -54,11 +64,17 @@ export interface LocalizedRoutingConfig<TLanguage extends string = string> {
 
   /** The single source of truth for how each route segment is spelled. */
   readonly dictionary: RouteSegmentDictionary<TLanguage>;
+
+  /** Persistence of the active language. Defaults to `{ key: 'ngx-i18n-routes:lang' }`. */
+  readonly persistence?: PersistenceConfig;
+
+  /** Whether the library keeps `<html lang>` in sync with the active language. Defaults to `true`. */
+  readonly syncDocumentLang?: boolean;
 }
 
 /**
- * DI token for the active {@link LocalizedRoutingConfig}.
- * `provideLocalizedRouting(adapter, config)` binds the consumer's config to it.
+ * DI token for the resolved {@link LocalizedRoutingConfig}.
+ * `createLocalizedRouting(...).provide(...)` binds the consumer's config to it.
  *
  * @example
  * private readonly config = inject(LOCALIZED_ROUTING_CONFIG);

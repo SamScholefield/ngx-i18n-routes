@@ -15,15 +15,15 @@
  * go stale. The work per call is tiny (a short array map), so the impure cost
  * is negligible.
  *
- * This pipe is i18n-library-agnostic: it reads the active language only through
- * the {@link LANGUAGE_PROVIDER} port and the dictionary only through the
+ * This pipe is i18n-library-agnostic: it reads the active language from the
+ * library-owned {@link LocalizedLanguage} store and the dictionary from the
  * {@link LOCALIZED_ROUTING_CONFIG} token.
  * ---------------------------------------------------------------------------
  */
 
 import { inject, Pipe, PipeTransform } from '@angular/core';
 
-import { LANGUAGE_PROVIDER } from './language-provider';
+import { LocalizedLanguage } from './localized-language';
 import { LOCALIZED_ROUTING_CONFIG } from './localized-routing-config';
 import { isRouteSegmentToken, translateSegment } from './route-segment-dictionary';
 
@@ -52,7 +52,7 @@ import { isRouteSegmentToken, translateSegment } from './route-segment-dictionar
  */
 @Pipe({ name: 'localizedRoute', pure: false })
 export class LocalizedRoutePipe implements PipeTransform {
-  private readonly languageProvider = inject(LANGUAGE_PROVIDER);
+  private readonly language = inject(LocalizedLanguage);
   private readonly config = inject(LOCALIZED_ROUTING_CONFIG);
 
   /**
@@ -62,7 +62,7 @@ export class LocalizedRoutePipe implements PipeTransform {
    *          `routerLink`.
    */
   transform(commands: readonly string[]): string[] {
-    const language = this.languageProvider.getCurrentLanguage();
+    const language = this.language.current();
     const dictionary = this.config.dictionary;
 
     const localizedCommands = commands.map((command) =>

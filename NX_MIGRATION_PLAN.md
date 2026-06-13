@@ -4,6 +4,16 @@
 > lib builds + 23 unit tests green, tarball install check green, German deep link renders in
 > German with EN↔DE URL hot-swap confirmed in a real browser. `main` was left untouched (the
 > aborted `af39f90` is already on origin); the clean history lives on the feature branch.
+>
+> Addendum (2026-06-13): the demo app was subsequently simplified to **static content only** —
+> auth/login, all guards, and the CRUD forms were removed and the feature set replaced with
+> roles/users/groups/licensing/audit (each a static list + `:id` detail).
+>
+> Addendum (2026-06-13): the **library API was then simplified** to a single
+> `createLocalizedRouting({ supportedLanguages, dictionary })` bundle (`route()` + `provide()`),
+> a one-line functional activator, and a library-owned `LocalizedLanguage` signal. The old
+> `provideLocalizedRouting`/`LanguageProvider` port was removed (clean break); the consumer now
+> writes only a dictionary + a one-line adapter.
 
 ## Context
 

@@ -1,8 +1,8 @@
 # ngx-i18n-routes workspace
 
 Nx integrated monorepo for **[`ngx-i18n-routes`](packages/ngx-i18n-routes/README.md)** —
-localized routing for Angular (URLs spelled per-language, e.g. `/users/create` ↔
-`/benutzer/erstellen`, both resolving to the same component) with real-time,
+localized routing for Angular (URLs spelled per-language, e.g. `/users/detail/2` ↔
+`/benutzer/details/2`, both resolving to the same component) with real-time,
 history-safe address-bar hot-swapping on language change.
 
 ## Layout
@@ -11,16 +11,23 @@ history-safe address-bar hot-swapping on language change.
 packages/
 └─ ngx-i18n-routes/   # the publishable, fully i18n-agnostic library
 apps/
-└─ test-app/          # full demo PoC — also the install check (see below)
+└─ test-app/          # static localized-routing demo — also the install check (see below)
 ```
 
-- The **package** ships no i18n adapter and no route data. It exposes the
-  `LanguageProvider` port + `LANGUAGE_PROVIDER` token and the
-  `LocalizedRoutingConfig` contract + `LOCALIZED_ROUTING_CONFIG` token; peer
-  deps are `@angular/{common,core,router}` and `rxjs` only. See its
+- The **package** ships no i18n adapter and no route data. The consumer calls one
+  factory — `createLocalizedRouting({ supportedLanguages, dictionary })` — which
+  returns a bundle (`route()` for routes, `provide()` for `app.config`); the
+  library owns the active-language value via the injectable `LocalizedLanguage`
+  signal. Peer deps are `@angular/{common,core,router}` and `rxjs` only. See its
   [README](packages/ngx-i18n-routes/README.md) for the full API and usage.
-- The **app** owns its en/de route dictionary, config, and i18n adapters
-  (`apps/test-app/src/app/core/i18n/`) as consumer code, wired to ngx-translate.
+- The **app** owns just its en/de dictionary + a one-line ngx-translate activator
+  (`apps/test-app/src/app/core/i18n/localized-routing.ts`, `app.config.ts`).
+  It is **static content only** — no forms, no auth, no guards — five feature
+  areas (roles, users, groups, licensing, audit), each a localized list plus an
+  `:id` detail page, so it concentrates on the routing/localization setup:
+  localized feature-root + nested `detail` matchers, param pass-through
+  (`/users/detail/42 ↔ /benutzer/details/42`), localized `routerLink` generation,
+  deep-linking, and EN/DE hot-swap.
 
 ## The install check
 
@@ -57,5 +64,7 @@ nx run-many -t build,test  # everything
 ```
 
 Try it: serve the app, deep-link `http://localhost:4200/benutzer/alle` — it
-renders in German; switch EN ↔ DE in the header and watch the URL re-spell in
-place (no reload, history preserved).
+renders the Users list in German; switch EN ↔ DE in the header and watch the URL
+re-spell in place (no reload, history preserved). Open a detail page
+(`/benutzer/details/2`) and switch language to see the `2` pass straight through
+the localized URL (`/users/detail/2`).

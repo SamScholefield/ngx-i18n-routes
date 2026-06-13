@@ -1,77 +1,78 @@
 {
   "app": {
-    "name": "ngx-i18n-routes Gerüst"
+    "name": "ngx-i18n-routes",
+    "tagline": "Lokalisiertes Routing, vorgeführt"
   },
   "nav": {
+    "roles": "Rollen",
     "users": "Benutzer",
-    "admin": "Verwaltung",
-    "settings": "Einstellungen",
-    "messages": "Nachrichten"
-  },
-  "header": {
-    "signOut": "Abmelden"
+    "groups": "Gruppen",
+    "licensing": "Lizenzierung",
+    "audit": "Protokoll"
   },
   "common": {
-    "save": "Speichern",
-    "cancel": "Abbrechen",
-    "edit": "Bearbeiten",
-    "id": "ID"
+    "id": "ID",
+    "back": "Zurück zur Liste",
+    "open": "Öffnen",
+    "language": "Sprache"
   },
-  "login": {
-    "title": "Anmelden",
-    "nameLabel": "Name",
-    "submit": "Anmelden"
+  "a11y": {
+    "skipToContent": "Zum Inhalt springen",
+    "primaryNav": "Bereiche"
   },
   "pageNotFound": {
     "title": "Seite nicht gefunden",
     "message": "Keine Route entspricht {{url}}.",
     "goHome": "Zur Startseite"
   },
-  "form": {
-    "discardChangesConfirm": "Ungespeicherte Änderungen verwerfen und Seite verlassen?"
+  "roles": {
+    "list": {
+      "title": "Rollen",
+      "subtitle": "Im Verzeichnis definierte Zugriffsrollen."
+    },
+    "detail": {
+      "title": "Rolle",
+      "lead": "Statische Detailansicht für Rolle #{{id}} — die ID wird unverändert durch die lokalisierte URL gereicht."
+    }
   },
   "users": {
     "list": {
       "title": "Benutzer",
-      "createAction": "+ Benutzer erstellen"
+      "subtitle": "Personen mit einem Konto in diesem Verzeichnis."
     },
-    "form": {
-      "createTitle": "Benutzer erstellen",
-      "editTitle": "Benutzer bearbeiten",
-      "nameLabel": "Name"
+    "detail": {
+      "title": "Benutzer",
+      "lead": "Statische Detailansicht für Benutzer #{{id}} — die ID wird unverändert durch die lokalisierte URL gereicht."
     }
   },
-  "admin": {
+  "groups": {
     "list": {
-      "title": "Verwaltungsrollen",
-      "createAction": "+ Rolle erstellen"
+      "title": "Gruppen",
+      "subtitle": "Sammlungen, die Rollen und Benutzer bündeln."
     },
-    "form": {
-      "createTitle": "Rolle erstellen",
-      "editTitle": "Rolle bearbeiten",
-      "roleLabel": "Rollenname"
+    "detail": {
+      "title": "Gruppe",
+      "lead": "Statische Detailansicht für Gruppe #{{id}} — die ID wird unverändert durch die lokalisierte URL gereicht."
     }
   },
-  "settings": {
+  "licensing": {
     "list": {
-      "title": "Einstellungen",
-      "createAction": "+ Einstellung hinzufügen"
+      "title": "Lizenzierung",
+      "subtitle": "Plätze und Berechtigungen je Produkt."
     },
-    "form": {
-      "createTitle": "Einstellung hinzufügen",
-      "editTitle": "Einstellung bearbeiten",
-      "labelLabel": "Bezeichnung"
+    "detail": {
+      "title": "Lizenz",
+      "lead": "Statische Detailansicht für Lizenz #{{id}} — die ID wird unverändert durch die lokalisierte URL gereicht."
     }
   },
-  "messages": {
+  "audit": {
     "list": {
-      "title": "Nachrichten",
-      "createAction": "+ Verfassen"
+      "title": "Protokoll",
+      "subtitle": "Ein schreibgeschützter Verlauf jüngster Änderungen."
     },
-    "form": {
-      "createTitle": "Nachricht verfassen",
-      "editTitle": "Nachricht bearbeiten",
-      "subjectLabel": "Betreff"
+    "detail": {
+      "title": "Protokolleintrag",
+      "lead": "Statische Detailansicht für Protokolleintrag #{{id}} — die ID wird unverändert durch die lokalisierte URL gereicht."
     }
   }
 }

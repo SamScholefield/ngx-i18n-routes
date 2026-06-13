@@ -9,9 +9,12 @@ import { APP_PATHS } from '../../../app.paths';
   imports: [TranslatePipe],
   template: `
     <section class="not-found">
+      <span class="not-found__code mono">404</span>
       <h1>{{ 'pageNotFound.title' | translate }}</h1>
-      <p>{{ 'pageNotFound.message' | translate: { url: attemptedUrl() } }}</p>
-      <button type="button" (click)="navigateHome()">
+      <p class="not-found__msg">
+        {{ 'pageNotFound.message' | translate: { url: attemptedUrl() } }}
+      </p>
+      <button type="button" class="btn btn--primary" (click)="navigateHome()">
         {{ 'pageNotFound.goHome' | translate }}
       </button>
     </section>
@@ -22,17 +25,28 @@ import { APP_PATHS } from '../../../app.paths';
       flex: 1;
       align-items: center;
       justify-content: center;
+      padding: var(--space-8) var(--space-5);
     }
     .not-found {
       display: flex;
       flex-direction: column;
-      gap: 1rem;
+      gap: var(--space-4);
       align-items: center;
-      padding: 2rem;
+      text-align: center;
+      max-width: 38ch;
     }
-    h1 { margin: 0; }
-    code { font-family: ui-monospace, SFMono-Regular, monospace; }
-    button { padding: 0.5rem 1rem; font: inherit; cursor: pointer; }
+    .not-found__code {
+      font-size: 0.8rem;
+      letter-spacing: 0.3em;
+      color: var(--accent-deep);
+    }
+    h1 {
+      font-size: clamp(2rem, 1.4rem + 2vw, 2.75rem);
+    }
+    .not-found__msg {
+      margin: 0;
+      color: var(--ink-soft);
+    }
   `,
 })
 export class PageNotFound {

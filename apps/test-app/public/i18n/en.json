@@ -1,77 +1,78 @@
 {
   "app": {
-    "name": "ngx-i18n-routes scaffold"
+    "name": "ngx-i18n-routes",
+    "tagline": "Localized routing, demonstrated"
   },
   "nav": {
+    "roles": "Roles",
     "users": "Users",
-    "admin": "Admin",
-    "settings": "Settings",
-    "messages": "Messages"
-  },
-  "header": {
-    "signOut": "Sign out"
+    "groups": "Groups",
+    "licensing": "Licensing",
+    "audit": "Audit"
   },
   "common": {
-    "save": "Save",
-    "cancel": "Cancel",
-    "edit": "Edit",
-    "id": "id"
+    "id": "id",
+    "back": "Back to list",
+    "open": "Open",
+    "language": "Language"
   },
-  "login": {
-    "title": "Sign in",
-    "nameLabel": "Name",
-    "submit": "Sign in"
+  "a11y": {
+    "skipToContent": "Skip to content",
+    "primaryNav": "Features"
   },
   "pageNotFound": {
     "title": "Page not found",
     "message": "No route matched {{url}}.",
     "goHome": "Go home"
   },
-  "form": {
-    "discardChangesConfirm": "You have unsaved changes. Discard and leave?"
+  "roles": {
+    "list": {
+      "title": "Roles",
+      "subtitle": "Access roles defined across the directory."
+    },
+    "detail": {
+      "title": "Role",
+      "lead": "Static detail for role #{{id}} — the id passes through the localized URL untouched."
+    }
   },
   "users": {
     "list": {
       "title": "Users",
-      "createAction": "+ Create user"
+      "subtitle": "People with an account in this directory."
     },
-    "form": {
-      "createTitle": "Create user",
-      "editTitle": "Edit user",
-      "nameLabel": "Name"
+    "detail": {
+      "title": "User",
+      "lead": "Static detail for user #{{id}} — the id passes through the localized URL untouched."
     }
   },
-  "admin": {
+  "groups": {
     "list": {
-      "title": "Admin roles",
-      "createAction": "+ Create role"
+      "title": "Groups",
+      "subtitle": "Collections that bundle roles and users together."
     },
-    "form": {
-      "createTitle": "Create role",
-      "editTitle": "Edit role",
-      "roleLabel": "Role name"
+    "detail": {
+      "title": "Group",
+      "lead": "Static detail for group #{{id}} — the id passes through the localized URL untouched."
     }
   },
-  "settings": {
+  "licensing": {
     "list": {
-      "title": "Settings",
-      "createAction": "+ Add setting"
+      "title": "Licensing",
+      "subtitle": "Seats and entitlements assigned per product."
     },
-    "form": {
-      "createTitle": "Add setting",
-      "editTitle": "Edit setting",
-      "labelLabel": "Label"
+    "detail": {
+      "title": "License",
+      "lead": "Static detail for license #{{id}} — the id passes through the localized URL untouched."
     }
   },
-  "messages": {
+  "audit": {
     "list": {
-      "title": "Messages",
-      "createAction": "+ Compose"
+      "title": "Audit",
+      "subtitle": "A read-only trail of recent directory changes."
     },
-    "form": {
-      "createTitle": "Compose message",
-      "editTitle": "Edit message",
-      "subjectLabel": "Subject"
+    "detail": {
+      "title": "Audit entry",
+      "lead": "Static detail for audit entry #{{id}} — the id passes through the localized URL untouched."
     }
   }
 }

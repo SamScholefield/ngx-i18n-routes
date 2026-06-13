@@ -1,15 +1,14 @@
 export const APP_PATHS = {
   ROOT: '/',
-  LOGIN: 'login',
   FEATURE: {
+    ROLES: 'roles',
     USERS: 'users',
-    ADMIN: 'admin',
-    SETTINGS: 'settings',
-    MESSAGES: 'messages',
+    GROUPS: 'groups',
+    LICENSING: 'licensing',
+    AUDIT: 'audit',
   },
   SECTION: {
     LIST: 'list',
-    CREATE: 'create',
-    UPDATE: 'edit',
+    DETAIL: 'detail',
   },
 } as const;

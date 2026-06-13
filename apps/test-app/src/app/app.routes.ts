@@ -1,57 +1,38 @@
 import { Routes } from '@angular/router';
 
 import { APP_PATHS } from './app.paths';
-import { authGuard } from './core/guards/auth.guard';
-import { loginGuard } from './core/guards/login.guard';
-import { localizedMatcher } from './core/i18n/route-dictionary';
+import { routing } from './core/i18n/localized-routing';
 
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    redirectTo: APP_PATHS.FEATURE.USERS,
+    redirectTo: APP_PATHS.FEATURE.ROLES,
   },
   {
-    matcher: localizedMatcher('login'),
-    data: { i18nToken: 'login' },
-    canActivate: [loginGuard],
-    loadComponent: () => import('./core/layout/auth-layout').then((m) => m.AuthLayout),
-    children: [
-      {
-        path: '',
-        loadComponent: () => import('./core/auth/login/login').then((m) => m.Login),
-      },
-    ],
-  },
-  {
+    // Single application shell — every feature is public static content.
     path: '',
-    canActivate: [authGuard],
     loadComponent: () => import('./core/layout/app-layout').then((m) => m.AppLayout),
     children: [
-      {
-        matcher: localizedMatcher('users'),
-        data: { i18nToken: 'users' },
+      routing.route('roles', {
+        loadChildren: () => import('./features/roles/roles.routes').then((m) => m.ROLES_ROUTES),
+      }),
+      routing.route('users', {
         loadChildren: () => import('./features/users/users.routes').then((m) => m.USERS_ROUTES),
-      },
-      {
-        matcher: localizedMatcher('admin'),
-        data: { i18nToken: 'admin' },
-        loadChildren: () => import('./features/admin/admin.routes').then((m) => m.ADMIN_ROUTES),
-      },
-      {
-        matcher: localizedMatcher('settings'),
-        data: { i18nToken: 'settings' },
+      }),
+      routing.route('groups', {
+        loadChildren: () => import('./features/groups/groups.routes').then((m) => m.GROUPS_ROUTES),
+      }),
+      routing.route('licensing', {
         loadChildren: () =>
-          import('./features/settings/settings.routes').then((m) => m.SETTINGS_ROUTES),
-      },
-      {
-        matcher: localizedMatcher('messages'),
-        data: { i18nToken: 'messages' },
-        loadChildren: () =>
-          import('./features/messages/messages.routes').then((m) => m.MESSAGES_ROUTES),
-      },
+          import('./features/licensing/licensing.routes').then((m) => m.LICENSING_ROUTES),
+      }),
+      routing.route('audit', {
+        loadChildren: () => import('./features/audit/audit.routes').then((m) => m.AUDIT_ROUTES),
+      }),
       {
         path: '**',
+        data: { titleKey: 'pageNotFound.title' },
         loadComponent: () =>
           import('./core/layout/page-not-found/page-not-found').then((m) => m.PageNotFound),
       },

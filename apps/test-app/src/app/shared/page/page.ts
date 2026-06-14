@@ -24,9 +24,7 @@ import { Component, input } from '@angular/core';
     <header class="page-head">
       <div class="page-head__text">
         <h1 class="page-title">{{ title() }}</h1>
-        @if (subtitle()) {
-          <p class="page-sub">{{ subtitle() }}</p>
-        }
+        <p class="page-sub">{{ subtitle() }}</p>
       </div>
       <div class="page-head__actions">
         <ng-content select="[pageActions]" />

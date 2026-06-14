@@ -204,9 +204,26 @@ your i18n library all follow.
 | `defaultLanguage` | — | `supportedLanguages[0]` | Used when no language can be detected from the entry URL. |
 | `persistence` | — | `{ key: 'ngx-i18n-routes:lang' }` | Where the active language is remembered in `localStorage`. Pass `{ key: '…' }` to customise, or `false` to disable. A stored choice wins over the URL. |
 | `syncDocumentLang` | — | `true` | Keep `<html lang>` in step with the active language. Set `false` to manage it yourself. |
+| `languageChangeStrategy` | — | `'replace'` | How a switch is applied to the URL. `'replace'` rewrites the bar in place (cosmetic, fastest). `'navigate'` re-navigates so the router state stays consistent — see below. |
 
 It returns a bundle: `routing.config` (the resolved config), `routing.route(token, route?)`, and
 `routing.provide(activatorFactory)`.
+
+#### `languageChangeStrategy`: `'replace'` vs `'navigate'`
+
+Switching language re-spells the current URL. How that's applied changes what the **router** sees:
+
+- **`'replace'` (default).** The address bar is rewritten in place via `Location.replaceState` — no
+  navigation, nothing re-runs, history preserved. It's the cheapest option, but because no navigation
+  occurs, **`Router.url`, `ActivatedRoute` (`url`/`params`/`data`), `routerLinkActive`, guards,
+  resolvers, and route `title` do not update on a switch** until the next real navigation. Drive any
+  language-reactive UI from `LocalizedLanguage` (its `current` signal / `changes`) rather than the
+  route.
+- **`'navigate'`.** The library navigates to the re-spelled URL with `replaceUrl: true`, so the router
+  re-runs: **`Router.url` / `ActivatedRoute.url` / `routerLinkActive` stay consistent**. Resolver
+  refetch and component rebuild still follow your `runGuardsAndResolvers` and `RouteReuseStrategy` —
+  since the spelling change isn't a *param* change, add `runGuardsAndResolvers: 'always'` on routes
+  whose resolvers should re-run per language. Note guards re-run on every switch.
 
 ### Writing the activator for your i18n library
 

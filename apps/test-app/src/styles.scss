@@ -1,35 +1,41 @@
 /* ---------------------------------------------------------------------------
- * Global stylesheet for the ngx-i18n-routes demo app.
+ * Global stylesheet — minimal-technical design system.
  *
- * Aesthetic: refined technical-editorial. Warm paper + ink, a single emerald
- * accent, a Fraunces display serif paired with Public Sans, and IBM Plex Mono
- * for the localized URLs and ids — the things this app exists to demonstrate.
- *
- * Design tokens live as CSS custom properties on :root so every component's
- * inline styles can reference them without per-file SCSS imports. The few
- * structural patterns that used to be copy-pasted into each page (cards, rows,
- * buttons, stacks) live here as utility classes.
+ * Monospace display (Fira Code) + Fira Sans body, near-black ink on white,
+ * a single restrained gold accent, hairline borders, flat surfaces (no
+ * shadows), small radii, and compact spacing — a data-dense, terminal-adjacent
+ * feel. No motion. Design tokens are CSS custom properties; table styles live
+ * in styles/_tables.scss.
  * ------------------------------------------------------------------------- */
 
+@use './styles/tables';
+
 :root {
-  /* Color — warm paper, warm ink, one emerald accent */
-  --paper: #f3efe6;
-  --paper-raised: #fbf9f3;
-  --ink: #1d1a17;
-  --ink-soft: #5b554c;
-  --ink-faint: #6b665c;
-  --line: #ddd6c7;
-  --line-strong: #c7bfac;
-  --accent: #1a7351;
-  --accent-deep: #0f4a33;
-  --accent-wash: #e2ece4;
+  /* Surfaces */
+  --paper: #fafaf9; /* page background */
+  --paper-raised: #ffffff; /* cards, tables, header */
+
+  /* Ink ramp */
+  --ink: #161616;
+  --ink-soft: #4f4f4d;
+  --ink-faint: #6b6b67;
+
+  /* Hairlines */
+  --line: #e6e6e2;
+  --line-strong: #d4d4ce;
+
+  /* Accent — deep gold. Accessible as a fill with ink text and as a non-text
+     accent on white. `--accent-deep` is the readable variant for gold text. */
+  --accent: #b8881f;
+  --accent-deep: #6f5212;
+  --accent-wash: #f5edd7;
 
   /* Typography */
-  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
-  --font-body: 'Public Sans', system-ui, -apple-system, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;
+  --font-display: 'Fira Code', ui-monospace, 'SFMono-Regular', monospace;
+  --font-body: 'Fira Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Fira Code', ui-monospace, 'SFMono-Regular', monospace;
 
-  /* Spacing scale */
+  /* Spacing — compact */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -38,11 +44,12 @@
   --space-6: 2rem;
   --space-8: 3rem;
 
-  /* Radius + elevation */
-  --radius: 12px;
-  --radius-sm: 7px;
-  --shadow-sm: 0 1px 0 rgba(29, 26, 23, 0.04);
-  --shadow: 0 1px 2px rgba(29, 26, 23, 0.05), 0 18px 36px -28px rgba(29, 26, 23, 0.55);
+  /* Radius — small, flat (no shadows) */
+  --radius: 5px;
+  --radius-sm: 4px;
+
+  /* z-index scale */
+  --z-header: 20;
 }
 
 *,
@@ -59,25 +66,21 @@ body {
 
 body {
   font-family: var(--font-body);
+  font-size: 1rem;
   color: var(--ink);
   background-color: var(--paper);
-  /* Subtle paper depth: two faint corner washes, no heavy gradients. */
-  background-image:
-    radial-gradient(120% 120% at 100% 0%, rgba(26, 115, 81, 0.05) 0%, transparent 45%),
-    radial-gradient(100% 100% at 0% 100%, rgba(29, 26, 23, 0.04) 0%, transparent 40%);
-  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 h1,
 h2,
 h3 {
   font-family: var(--font-display);
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 1.15;
   letter-spacing: -0.01em;
-  line-height: 1.12;
   margin: 0;
 }
 
@@ -85,15 +88,15 @@ a {
   color: inherit;
 }
 
-/* Keyboard focus: a single, clearly visible accent ring everywhere. Kept at
-   zero specificity (:where) so components can refine the offset if needed. */
+/* Keyboard focus: a crisp high-contrast ink ring (kept at zero specificity so
+   components can refine the offset). */
 :where(a, button, [tabindex], input, select, textarea):focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
 
-/* Visually hide content but keep it for assistive tech (live region, etc.). */
+/* Visually hide content but keep it for assistive tech. */
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -106,100 +109,31 @@ a {
   border: 0;
 }
 
-/* Skip link — off-screen until focused, then pinned to the top-left. */
+/* Skip link — off-screen until focused. */
 .skip-link {
   position: fixed;
   top: var(--space-3);
   left: var(--space-3);
   z-index: 50;
   transform: translateY(-150%);
-  background: var(--paper-raised);
-  border: 1px solid var(--accent);
-  color: var(--accent-deep);
+  background: var(--ink);
+  color: #ffffff;
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-sm);
   text-decoration: none;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
 }
 .skip-link:focus-visible {
   transform: translateY(0);
+  outline-color: var(--accent);
 }
 
-/* --- Utility classes (replace the old per-component duplicated blocks) --- */
+/* --- Utilities --- */
 
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.card {
-  background: var(--paper-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-}
-
-/* A vertical list of link-rows, used by every feature list page. */
-.rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.row-link {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-5);
-  text-decoration: none;
-  color: inherit;
-  border-top: 1px solid var(--line);
-}
-
-.rows li:first-child .row-link {
-  border-top: 0;
-}
-
-.row-link:hover,
-.row-link:focus-visible {
-  background: var(--accent-wash);
-}
-.row-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.row-link__label {
-  font-weight: 500;
-}
-
-.row-link__meta {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  color: var(--ink-soft);
-}
-
-/* Monospace text for ids and localized URL fragments. */
 .mono {
   font-family: var(--font-mono);
   font-size: 0.82rem;
-}
-
-/* Monospace pill — used for ids and localized URL chips. */
-.chip {
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  color: var(--accent-deep);
-  background: var(--accent-wash);
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
-  border-radius: 999px;
-  padding: 0.15rem var(--space-3);
-  white-space: nowrap;
 }
 
 .btn {
@@ -207,6 +141,7 @@ a {
   align-items: center;
   gap: var(--space-2);
   font: inherit;
+  font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
   padding: var(--space-2) var(--space-4);
@@ -218,16 +153,18 @@ a {
 }
 
 .btn:hover {
-  border-color: var(--accent);
+  border-color: var(--ink);
 }
 
 .btn--primary {
   background: var(--accent);
-  border-color: var(--accent-deep);
-  color: #fbf9f3;
+  border-color: var(--accent);
+  color: #161616;
+  font-weight: 600;
 }
 
 .btn--primary:hover {
   background: var(--accent-deep);
   border-color: var(--accent-deep);
+  color: #ffffff;
 }

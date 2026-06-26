@@ -11,25 +11,52 @@ import { PageComponent } from '../../../shared/page/page';
   imports: [RouterLink, TranslatePipe, LocalizedRoutePipe, PageComponent],
   template: `
     <app-page [title]="'licensing.detail.title' | translate" [subtitle]="id()">
-      <div class="stack">
-        <p class="detail__lead card">
-          {{ 'licensing.detail.lead' | translate: { id: id() } }}
-        </p>
-        <a class="btn" [routerLink]="[feature, section.LIST] | localizedRoute">
-          ← {{ 'common.back' | translate }}
-        </a>
-      </div>
+      <dl class="props">
+        <dt>{{ 'common.id' | translate }}</dt>
+        <dd class="mono">{{ id() }}</dd>
+
+        <dt>{{ 'props.type' | translate }}</dt>
+        <dd>{{ feature + '.detail.title' | translate }}</dd>
+
+        <dt>{{ 'props.status' | translate }}</dt>
+        <dd>{{ 'props.active' | translate }}</dd>
+
+        <dt>{{ 'props.created' | translate }}</dt>
+        <dd class="mono">2026-02-04</dd>
+
+        <dt>{{ 'common.path' | translate }}</dt>
+        <dd class="mono">/{{ ([feature, section.DETAIL, id()] | localizedRoute).slice(1).join('/') }}</dd>
+      </dl>
+
+      <a class="btn" [routerLink]="[feature, section.LIST] | localizedRoute">
+        ← {{ 'common.back' | translate }}
+      </a>
     </app-page>
   `,
   styles: `
-    .detail__lead {
-      margin: 0;
-      padding: var(--space-5);
-      color: var(--ink-soft);
-      border-left: 3px solid var(--accent);
+    .props {
+      width: 100%;
+      margin: 0 0 var(--space-6);
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      border-top: 1px solid var(--line);
     }
-    .stack {
-      align-items: flex-start;
+    .props dt,
+    .props dd {
+      padding: var(--space-3) 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .props dt {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      padding-right: var(--space-6);
+    }
+    .props dd {
+      margin: 0;
+      color: var(--ink);
     }
   `,
 })

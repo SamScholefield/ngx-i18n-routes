@@ -1,19 +1,18 @@
 import { Routes } from '@angular/router';
 
-import { APP_PATHS } from './app.paths';
 import { routing } from './core/i18n/localized-routing';
 
 export const routes: Routes = [
-  {
-    path: '',
-    pathMatch: 'full',
-    redirectTo: APP_PATHS.FEATURE.ROLES,
-  },
   {
     // Single application shell — every feature is public static content.
     path: '',
     loadComponent: () => import('./core/layout/app-layout').then((m) => m.AppLayout),
     children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard),
+      },
       routing.route('roles', {
         loadChildren: () => import('./features/roles/roles.routes').then((m) => m.ROLES_ROUTES),
       }),

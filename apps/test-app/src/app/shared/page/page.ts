@@ -24,9 +24,7 @@ import { Component, input } from '@angular/core';
     <header class="page-head">
       <div class="page-head__text">
         <h1 class="page-title">{{ title() }}</h1>
-        @if (subtitle()) {
-          <p class="page-sub">{{ subtitle() }}</p>
-        }
+        <p class="page-sub">{{ subtitle() }}</p>
       </div>
       <div class="page-head__actions">
         <ng-content select="[pageActions]" />
@@ -39,26 +37,25 @@ import { Component, input } from '@angular/core';
   styles: `
     :host {
       display: block;
-      max-width: 880px;
-      margin: 0 auto;
-      padding: var(--space-8) var(--space-5) var(--space-6);
+      padding: var(--space-6) var(--space-5) var(--space-8);
     }
     .page-head {
       display: flex;
       align-items: flex-end;
       justify-content: space-between;
       gap: var(--space-5);
-      padding-bottom: var(--space-5);
+      padding-bottom: var(--space-4);
       margin-bottom: var(--space-5);
-      border-bottom: 1px solid var(--line);
+      border-bottom: 1px solid var(--line-strong);
     }
     .page-title {
-      font-size: clamp(2rem, 1.4rem + 2.4vw, 3rem);
+      font-size: clamp(1.7rem, 1.2rem + 1.8vw, 2.25rem);
     }
     .page-sub {
       margin: var(--space-2) 0 0;
       color: var(--ink-soft);
-      max-width: 52ch;
+      font-size: 0.95rem;
+      max-width: 60ch;
     }
     .page-head__actions {
       flex-shrink: 0;

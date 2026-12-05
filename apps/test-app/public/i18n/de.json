@@ -12,13 +12,58 @@
   },
   "common": {
     "id": "ID",
+    "name": "Name",
+    "path": "Pfad",
     "back": "Zurück zur Liste",
     "open": "Öffnen",
     "language": "Sprache"
   },
+  "props": {
+    "type": "Typ",
+    "status": "Status",
+    "active": "Aktiv",
+    "created": "Erstellt"
+  },
   "a11y": {
     "skipToContent": "Zum Inhalt springen",
     "primaryNav": "Bereiche"
+  },
+  "dashboard": {
+    "hero": {
+      "title": "ngx-i18n-routes",
+      "subtitle": "Lokalisiertes Routing für Angular — URL-Segmente werden in der aktiven Sprache geschrieben, mit automatischer Deep-Link-Erkennung und Sprachwechsel ohne Seitenneuladen."
+    },
+    "features": "Kernfunktionen",
+    "cards": {
+      "localizedUrls": {
+        "title": "Lokalisierte URLs",
+        "desc": "URL-Segmente werden in der aktiven Sprache geschrieben. /roles wird zu /rollen, wenn der Benutzer auf Deutsch wechselt."
+      },
+      "inPlaceSwitching": {
+        "title": "Direkter Sprachwechsel",
+        "desc": "Ein Sprachwechsel schreibt die aktuelle URL um, ohne eine vollständige Navigation auszulösen oder den Komponentenzustand zu verlieren."
+      },
+      "deepLinkDetection": {
+        "title": "Deep-Link-Erkennung",
+        "desc": "Wenn ein Benutzer eine lokalisierte URL direkt öffnet, erkennt die Bibliothek die Sprache anhand der URL-Segmente und aktiviert sie."
+      },
+      "i18nAgnostic": {
+        "title": "i18n-unabhängig",
+        "desc": "Verwenden Sie Ihre eigene Übersetzungsbibliothek. ngx-i18n-routes funktioniert mit ngx-translate, Transloco oder einer eigenen Lösung."
+      },
+      "signalBased": {
+        "title": "Signal-basiert",
+        "desc": "Basiert auf Angular Signals. Funktioniert mit zoneless Angular — keine Zone.js-Abhängigkeit erforderlich."
+      },
+      "smallFootprint": {
+        "title": "Kompakter Footprint",
+        "desc": "~11 kB gzipped. Das Route-Matching nutzt Set-Lookups für O(1)-Segment-Auflösung."
+      }
+    },
+    "quickstart": {
+      "title": "Schnellstart",
+      "code": "// 1. Ein Route-Wörterbuch definieren\nconst dictionary = {\n  en: { roles: 'roles', users: 'users' },\n  de: { roles: 'rollen', users: 'benutzer' },\n};\n\n// 2. Die Routing-Konfiguration bereitstellen\nprovideLocalizedRoutes(dictionary, { defaultLanguage: 'en' });\n\n// 3. Routen umschließen\nrouting.route('roles', { loadChildren: () => import('./roles.routes') });"
+    }
   },
   "pageNotFound": {
     "title": "Seite nicht gefunden",
@@ -31,8 +76,7 @@
       "subtitle": "Im Verzeichnis definierte Zugriffsrollen."
     },
     "detail": {
-      "title": "Rolle",
-      "lead": "Statische Detailansicht für Rolle #{{id}} — die ID wird unverändert durch die lokalisierte URL gereicht."
+      "title": "Rolle"
     }
   },
   "users": {
@@ -41,8 +85,7 @@
       "subtitle": "Personen mit einem Konto in diesem Verzeichnis."
     },
     "detail": {
-      "title": "Benutzer",
-      "lead": "Statische Detailansicht für Benutzer #{{id}} — die ID wird unverändert durch die lokalisierte URL gereicht."
+      "title": "Benutzer"
     }
   },
   "groups": {
@@ -51,8 +94,7 @@
       "subtitle": "Sammlungen, die Rollen und Benutzer bündeln."
     },
     "detail": {
-      "title": "Gruppe",
-      "lead": "Statische Detailansicht für Gruppe #{{id}} — die ID wird unverändert durch die lokalisierte URL gereicht."
+      "title": "Gruppe"
     }
   },
   "licensing": {
@@ -61,8 +103,7 @@
       "subtitle": "Plätze und Berechtigungen je Produkt."
     },
     "detail": {
-      "title": "Lizenz",
-      "lead": "Statische Detailansicht für Lizenz #{{id}} — die ID wird unverändert durch die lokalisierte URL gereicht."
+      "title": "Lizenz"
     }
   },
   "audit": {
@@ -71,8 +112,7 @@
       "subtitle": "Ein schreibgeschützter Verlauf jüngster Änderungen."
     },
     "detail": {
-      "title": "Protokolleintrag",
-      "lead": "Statische Detailansicht für Protokolleintrag #{{id}} — die ID wird unverändert durch die lokalisierte URL gereicht."
+      "title": "Protokolleintrag"
     }
   }
 }

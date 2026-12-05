@@ -1,6 +1,7 @@
 export const APP_PATHS = {
   ROOT: '/',
   FEATURE: {
+    DASHBOARD: '',
     ROLES: 'roles',
     USERS: 'users',
     GROUPS: 'groups',

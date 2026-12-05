@@ -58,6 +58,8 @@ export interface LocalizedRoutingSetup<
   readonly persistence?: LocalizedRoutingConfig<TLanguage>['persistence'];
   /** Keep `<html lang>` synced (default `true`). */
   readonly syncDocumentLang?: boolean;
+  /** How a language switch is applied to the URL (default `'replace'`). */
+  readonly languageChangeStrategy?: LocalizedRoutingConfig<TLanguage>['languageChangeStrategy'];
 }
 
 /** The bundle returned by {@link createLocalizedRouting}. */
@@ -99,6 +101,7 @@ export function createLocalizedRouting<
     dictionary: setup.dictionary,
     persistence: setup.persistence ?? { key: 'ngx-i18n-routes:lang' },
     syncDocumentLang: setup.syncDocumentLang ?? true,
+    languageChangeStrategy: setup.languageChangeStrategy ?? 'replace',
   };
 
   // The matcher runs outside DI (at route-eval time), so it takes the

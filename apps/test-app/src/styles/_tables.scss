@@ -1,0 +1,110 @@
+/* ---------------------------------------------------------------------------
+ * _tables.scss — minimal-technical data tables for the feature list pages.
+ * @use'd from styles.scss; uses the global design tokens.
+ * ------------------------------------------------------------------------- */
+
+/* Scrollable wrapper — clips to rounded corners while allowing overflow
+   in both directions on constrained viewports. */
+.data-table-wrap {
+  overflow: auto;
+  max-height: 70vh;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--paper-raised);
+  font-size: 0.875rem;
+}
+
+.data-table th,
+.data-table td {
+  text-align: left;
+  padding: var(--space-3) var(--space-4);
+}
+
+/* Column headers: mono, uppercase, tracked — a technical label row.
+   Sticky so they stay visible during vertical scroll. */
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  background: var(--paper);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.data-table tbody td {
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+}
+
+/* Keep the name column on one line (the greedy path column squeezes it). */
+.data-table tbody td:nth-child(2) {
+  white-space: nowrap;
+}
+
+.data-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+/* Rows are clickable — navigate to the detail route on click. */
+.data-table tbody tr {
+  cursor: pointer;
+}
+
+/* Row highlight on hover — a faint gold wash with a gold rule at the left. */
+.data-table tbody tr:hover {
+  background: var(--accent-wash);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* When the row is hovered, underline the name link to reinforce clickability. */
+.data-table tbody tr:hover a {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+}
+
+/* The id column: narrow, monospace, muted. */
+.data-table__id {
+  width: 1%;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--ink-faint);
+}
+
+/* The localized-path column: greedy (fills the row), monospace, muted. It
+   re-spells live when the language changes — the demo's whole point. */
+.data-table__path {
+  width: 100%;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.data-table thead .data-table__id {
+  color: var(--ink-faint);
+}
+
+/* The name cell links to the localized detail route. */
+.data-table a {
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+
+.data-table a:hover,
+.data-table a:focus-visible {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+}

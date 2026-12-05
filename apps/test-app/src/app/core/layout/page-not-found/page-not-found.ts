@@ -9,7 +9,7 @@ import { APP_PATHS } from '../../../app.paths';
   imports: [TranslatePipe],
   template: `
     <section class="not-found">
-      <span class="not-found__code mono">404</span>
+      <span class="not-found__code">404</span>
       <h1>{{ 'pageNotFound.title' | translate }}</h1>
       <p class="not-found__msg">
         {{ 'pageNotFound.message' | translate: { url: attemptedUrl() } }}
@@ -36,16 +36,20 @@ import { APP_PATHS } from '../../../app.paths';
       max-width: 38ch;
     }
     .not-found__code {
-      font-size: 0.8rem;
-      letter-spacing: 0.3em;
+      font-family: var(--font-mono);
+      font-size: 3rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      line-height: 1;
       color: var(--accent-deep);
     }
     h1 {
-      font-size: clamp(2rem, 1.4rem + 2vw, 2.75rem);
+      font-size: clamp(1.5rem, 1.2rem + 1vw, 1.9rem);
     }
     .not-found__msg {
       margin: 0;
       color: var(--ink-soft);
+      font-size: 0.95rem;
     }
   `,
 })

@@ -24,9 +24,19 @@ describe('createLocalizedRouting', () => {
     expect(r.config.defaultLanguage).toBe('de');
   });
 
-  it('defaults persistence + syncDocumentLang', () => {
+  it('defaults persistence + syncDocumentLang + languageChangeStrategy', () => {
     expect(routing.config.persistence).toEqual({ key: 'ngx-i18n-routes:lang' });
     expect(routing.config.syncDocumentLang).toBe(true);
+    expect(routing.config.languageChangeStrategy).toBe('replace');
+  });
+
+  it('honours an explicit languageChangeStrategy', () => {
+    const r = createLocalizedRouting({
+      supportedLanguages: ['en', 'de'],
+      dictionary,
+      languageChangeStrategy: 'navigate',
+    });
+    expect(r.config.languageChangeStrategy).toBe('navigate');
   });
 
   it('route() derives the matcher + i18nToken from the token (written once)', () => {

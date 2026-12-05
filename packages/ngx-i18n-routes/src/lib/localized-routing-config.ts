@@ -48,6 +48,21 @@ export type RouteSegmentDictionary<TLanguage extends string = string> = Record<
 export type PersistenceConfig = false | { readonly key?: string };
 
 /**
+ * How a language switch is applied to the URL.
+ *
+ * - `'replace'` (default): rewrite the address bar in place via
+ *   `Location.replaceState` — cosmetic, fastest, no navigation. Guards,
+ *   resolvers, and `ActivatedRoute` do NOT re-run, and `Router.url` /
+ *   `routerLinkActive` go stale until the next real navigation.
+ * - `'navigate'`: navigate to the re-spelled URL (with `replaceUrl`), so the
+ *   router re-runs and `Router.url` / `ActivatedRoute.url` / `routerLinkActive`
+ *   stay consistent. Resolver refetch / component rebuild still follow your
+ *   `runGuardsAndResolvers` and `RouteReuseStrategy` (add
+ *   `runGuardsAndResolvers: 'always'` for resolver refetch).
+ */
+export type LanguageChangeStrategy = 'replace' | 'navigate';
+
+/**
  * The resolved configuration bound to {@link LOCALIZED_ROUTING_CONFIG}.
  *
  * Consumers don't build this by hand — {@link createLocalizedRouting} produces
@@ -70,6 +85,9 @@ export interface LocalizedRoutingConfig<TLanguage extends string = string> {
 
   /** Whether the library keeps `<html lang>` in sync with the active language. Defaults to `true`. */
   readonly syncDocumentLang?: boolean;
+
+  /** How a language switch is applied to the URL. Defaults to `'replace'`. */
+  readonly languageChangeStrategy?: LanguageChangeStrategy;
 }
 
 /**

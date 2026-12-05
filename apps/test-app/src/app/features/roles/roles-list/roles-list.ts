@@ -1,0 +1,67 @@
+import { Component, inject } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { TranslatePipe } from '@ngx-translate/core';
+import { LocalizedRoutePipe } from 'ngx-i18n-routes';
+
+import { APP_PATHS } from '../../../app.paths';
+import { PageComponent } from '../../../shared/page/page';
+
+@Component({
+  selector: 'app-roles-list',
+  imports: [RouterLink, TranslatePipe, LocalizedRoutePipe, PageComponent],
+  providers: [LocalizedRoutePipe],
+  template: `
+    <app-page
+      [title]="'roles.list.title' | translate"
+      [subtitle]="'roles.list.subtitle' | translate"
+    >
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col" class="data-table__id">{{ 'common.id' | translate }}</th>
+              <th scope="col">{{ 'common.name' | translate }}</th>
+              <th scope="col">{{ 'common.path' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows; track row.id) {
+              <tr (click)="goToDetail(row.id)">
+                <td class="data-table__id">{{ row.id }}</td>
+                <td>
+                  <a [routerLink]="[feature, section.DETAIL, row.id] | localizedRoute">{{ row.label }}</a>
+                </td>
+                <td class="data-table__path">/{{ ([feature, section.DETAIL, row.id] | localizedRoute).slice(1).join('/') }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </app-page>
+  `,
+})
+export class RolesList {
+  private readonly router = inject(Router);
+  private readonly localizedRoute = inject(LocalizedRoutePipe);
+
+  protected readonly feature = APP_PATHS.FEATURE.ROLES;
+  protected readonly section = APP_PATHS.SECTION;
+  protected readonly rows = [
+    { id: '1', label: 'Administrator' },
+    { id: '2', label: 'Editor' },
+    { id: '3', label: 'Viewer' },
+    { id: '4', label: 'Moderator' },
+    { id: '5', label: 'Billing Manager' },
+    { id: '6', label: 'Auditor' },
+    { id: '7', label: 'DevOps Engineer' },
+    { id: '8', label: 'Support Agent' },
+    { id: '9', label: 'Security Analyst' },
+    { id: '10', label: 'Read-Only API' },
+  ];
+
+  protected goToDetail(id: string): void {
+    this.router.navigate(
+      this.localizedRoute.transform([this.feature, this.section.DETAIL, id]),
+    );
+  }
+}

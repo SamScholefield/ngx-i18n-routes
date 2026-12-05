@@ -24,7 +24,7 @@ import { LocalizedRouteAnnouncer } from '../a11y/localized-route-announcer';
     <a class="skip-link" href="#main-content">{{ 'a11y.skipToContent' | translate }}</a>
 
     <header class="app-header">
-      <a class="brand" [routerLink]="[paths.FEATURE.ROLES] | localizedRoute">
+      <a class="brand" [routerLink]="['/']">
         <span class="brand__mark" aria-hidden="true">{{ '{ }' }}</span>
         <span class="brand__text">
           <span class="brand__name">{{ 'app.name' | translate }}</span>
@@ -81,16 +81,15 @@ import { LocalizedRouteAnnouncer } from '../a11y/localized-route-announcer';
     }
     .app-header {
       display: flex;
-      align-items: center;
+      align-items: stretch;
       gap: var(--space-5);
-      padding: 0 var(--space-6);
-      height: 4.5rem;
-      border-bottom: 1px solid var(--line);
-      background: color-mix(in srgb, var(--paper-raised) 80%, transparent);
-      backdrop-filter: blur(8px);
+      padding: 0 var(--space-5);
+      height: 3.75rem;
+      background: var(--paper-raised);
+      border-bottom: 1px solid var(--line-strong);
       position: sticky;
       top: 0;
-      z-index: 10;
+      z-index: var(--z-header);
     }
     .brand {
       display: inline-flex;
@@ -102,75 +101,87 @@ import { LocalizedRouteAnnouncer } from '../a11y/localized-route-announcer';
     .brand__mark {
       font-family: var(--font-mono);
       font-weight: 600;
+      font-size: 0.95rem;
+      line-height: 1;
       color: var(--accent-deep);
-      background: var(--accent-wash);
-      border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+      border: 1px solid var(--accent);
       border-radius: var(--radius-sm);
-      padding: 0.1rem 0.4rem;
-      letter-spacing: -0.05em;
+      padding: 0.1rem 0.35rem;
     }
     .brand__text {
       display: flex;
       flex-direction: column;
-      line-height: 1.1;
+      line-height: 1.15;
     }
     .brand__name {
       font-family: var(--font-display);
       font-weight: 600;
-      font-size: 1.05rem;
+      font-size: 0.95rem;
     }
     .brand__tag {
-      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      letter-spacing: 0.02em;
       color: var(--ink-faint);
     }
     .primary-nav {
       display: flex;
-      gap: var(--space-1);
+      align-self: stretch;
+      gap: var(--space-2);
       margin-left: auto;
       flex-wrap: wrap;
     }
     .primary-nav a {
+      display: inline-flex;
+      align-items: center;
       text-decoration: none;
       color: var(--ink-soft);
-      padding: var(--space-2) var(--space-3);
-      border-radius: var(--radius-sm);
+      padding: 0 var(--space-2);
+      font-size: 0.85rem;
       font-weight: 500;
+      border-bottom: 2px solid transparent;
     }
     .primary-nav a:hover {
       color: var(--ink);
-      background: color-mix(in srgb, var(--accent-wash) 60%, transparent);
     }
     .primary-nav a.active {
-      color: var(--accent-deep);
-      background: var(--accent-wash);
+      color: var(--ink);
+      font-weight: 600;
+      border-bottom-color: var(--accent);
     }
     .lang-switch {
       display: inline-flex;
+      align-self: center;
       border: 1px solid var(--line-strong);
-      border-radius: 999px;
+      border-radius: var(--radius-sm);
       overflow: hidden;
-      background: var(--paper-raised);
     }
     .lang-switch button {
       border: 0;
-      background: transparent;
-      padding: var(--space-2) var(--space-4);
-      font: inherit;
-      font-weight: 600;
-      font-size: 0.8rem;
-      letter-spacing: 0.02em;
+      background: var(--paper-raised);
+      padding: var(--space-2) var(--space-3);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 500;
+      letter-spacing: 0.04em;
       cursor: pointer;
       color: var(--ink-soft);
     }
+    .lang-switch button + button {
+      border-left: 1px solid var(--line-strong);
+    }
     .lang-switch button.active {
       background: var(--accent);
-      color: #fbf9f3;
+      color: #161616;
+      font-weight: 600;
     }
     .lang-switch button:focus-visible {
       outline-offset: -2px;
     }
     .main-content {
       width: 100%;
+      max-width: 1440px;
+      margin-inline: auto;
       flex-grow: 1;
     }
     .main-content:focus {
@@ -181,9 +192,10 @@ import { LocalizedRouteAnnouncer } from '../a11y/localized-route-announcer';
       align-items: center;
       justify-content: space-between;
       gap: var(--space-4);
-      padding: var(--space-3) var(--space-6);
+      padding: var(--space-3) var(--space-5);
       border-top: 1px solid var(--line);
-      font-size: 0.82rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
       color: var(--ink-faint);
     }
     .app-footer__hint {
@@ -192,6 +204,7 @@ import { LocalizedRouteAnnouncer } from '../a11y/localized-route-announcer';
     @media (max-width: 720px) {
       .app-header {
         height: auto;
+        align-items: center;
         flex-wrap: wrap;
         padding: var(--space-3) var(--space-4);
       }
@@ -199,6 +212,9 @@ import { LocalizedRouteAnnouncer } from '../a11y/localized-route-announcer';
         order: 3;
         width: 100%;
         margin-left: 0;
+      }
+      .primary-nav a {
+        padding: var(--space-2) var(--space-2);
       }
     }
   `,

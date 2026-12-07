@@ -7,14 +7,17 @@ import {
 } from '@angular/core';
 import {
   provideRouter,
+  TitleStrategy,
   withComponentInputBinding,
   withInMemoryScrolling,
 } from '@angular/router';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
+import { provideLocalizedRouteAnnouncer } from 'ngx-i18n-routes';
 
 import { routes } from './app.routes';
 import { routing } from './core/i18n/localized-routing';
+import { TITLE_SEPARATOR, TranslatedTitleStrategy } from './core/i18n/translated-title.strategy';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -36,6 +39,15 @@ export const appConfig: ApplicationConfig = {
     routing.provide(() => {
       const translate = inject(TranslateService);
       return (language) => translate.use(language);
+    }),
+    // Route titles are translation keys; this strategy translates them. The
+    // library re-runs it on every language switch.
+    { provide: TitleStrategy, useClass: TranslatedTitleStrategy },
+    // Accessibility: announce page changes and language switches to assistive
+    // tech, in a polite live region the library adds to the page. It announces
+    // the document title; here just the page's own part of it.
+    provideLocalizedRouteAnnouncer({
+      message: ({ title }) => title.split(TITLE_SEPARATOR)[0],
     }),
   ],
 };

@@ -31,11 +31,13 @@ import { PersistenceConfig } from './language-persistence';
 import { LocalizedLanguage } from './localized-language';
 import { LocalizedLinks, LocalizedLinksService } from './localized-links';
 import { createLocalizedSegmentMatcher } from './localized-route-matcher';
+import { LocalizedRouteState, LocalizedRouteStateService } from './localized-route-state';
 import {
   LOCALIZED_ROUTING_CONFIG,
   LocalizedRoutingConfig,
   RouteSegmentDictionary,
 } from './localized-routing-config';
+import { refreshTitleOnLanguageChange } from './localized-title';
 import { I18N_TOKEN_DATA_KEY } from './localized-url-builder';
 import { LocalizedUrlService } from './localized-url.service';
 
@@ -110,6 +112,13 @@ export interface LocalizedRouting<
    * another language. Call it where `inject()` is allowed.
    */
   injectLinks(): LocalizedLinks<Extract<keyof TDictionary, string>, TLanguage>;
+  /**
+   * Injects the active route, in canonical tokens: `activeTokens()` is
+   * `['users', 'detail']` on that page in any language, and
+   * `isActive('users')` drives navigation highlighting that survives a
+   * language switch. Call it where `inject()` is allowed.
+   */
+  injectRouteState(): LocalizedRouteState<Extract<keyof TDictionary, string>>;
 }
 
 /**
@@ -165,9 +174,10 @@ export function createLocalizedRouting<
       provideAppInitializer(() => {
         // Creating the store resolves and activates the starting language, so
         // it is in place before the first paint. Then start keeping the address
-        // bar in step with it.
+        // bar and the page title in step with it.
         inject(LocalizedLanguage);
         inject(LocalizedUrlService).startSynchronizingUrlWithLanguage();
+        refreshTitleOnLanguageChange();
       }),
     ]);
   }
@@ -180,5 +190,11 @@ export function createLocalizedRouting<
     return inject(LocalizedLinksService);
   }
 
-  return { config, route, provide, injectLanguage, injectLinks };
+  function injectRouteState(): LocalizedRouteState<Extract<keyof TDictionary, string>> {
+    return inject<LocalizedRouteStateService<Extract<keyof TDictionary, string>>>(
+      LocalizedRouteStateService,
+    );
+  }
+
+  return { config, route, provide, injectLanguage, injectLinks, injectRouteState };
 }

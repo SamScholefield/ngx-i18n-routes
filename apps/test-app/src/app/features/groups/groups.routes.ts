@@ -12,14 +12,14 @@ export const GROUPS_ROUTES: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: APP_PATHS.SECTION.LIST },
       routing.route('list', {
-        data: { feature: FEATURE, titleKey: `${FEATURE}.list.title` },
+        title: `${FEATURE}.list.title`,
         loadComponent: () => import('./groups-list/groups-list').then((m) => m.GroupsList),
       }),
       routing.route('detail', {
         children: [
           {
             path: ':id',
-            data: { feature: FEATURE, titleKey: `${FEATURE}.detail.title` },
+            title: `${FEATURE}.detail.title`,
             loadComponent: () =>
               import('./groups-detail/groups-detail').then((m) => m.GroupsDetail),
           },

@@ -33,6 +33,12 @@ export type {
 } from './lib/language-persistence';
 export * from './lib/localized-routing-config';
 export * from './lib/localized-route.pipe';
+export { provideLocalizedRouteAnnouncer } from './lib/localized-route-announcer';
+export type {
+  LocalizedRouteAnnouncement,
+  LocalizedRouteAnnouncerOptions,
+} from './lib/localized-route-announcer';
+export type { LocalizedRouteState } from './lib/localized-route-state';
 export { routeParam } from './lib/localized-links';
 export type { LocalizedLinkPart, LocalizedLinks, RouteParam } from './lib/localized-links';
 

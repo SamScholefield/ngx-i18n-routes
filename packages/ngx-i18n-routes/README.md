@@ -35,8 +35,11 @@ A consumer declares, per path level, how a route segment is spelled in each lang
   blocked or full is tolerated. See [Remembering the choice](#remembering-the-choice).
 - **Accessibility, handled.** `<html lang>` is kept in sync with the active language automatically
   (in the browser and in server-rendered HTML), so assistive tech pronounces translated content
-  correctly — one of the most commonly missed i18n a11y details, done for you. (The demo app also shows the recommended companions: deriving "active nav"
-  from the matched route and announcing changes via a polite live region.)
+  correctly — one of the most commonly missed i18n a11y details, done for you. An opt-in route
+  announcer tells screen-reader users about page changes and language switches.
+- **The parts a language switch would leave stale, covered.** Navigation highlighting that survives a
+  switch (`isActive('users')`), a page title that is re-translated on a switch, and the announcer. See
+  [Highlighting, title and announcements](#6-highlighting-title-and-announcements).
 - **Zoneless or zoned — same code.** The package carries no `NgZone` dependency. The active language is
   an Angular **signal**, link re-spelling rides the template's normal reactivity, the URL updates run
   off RxJS, and `<html lang>` is written the moment the language is set. It works identically under
@@ -258,6 +261,110 @@ export class UserRow {
 - **Links are always absolute.** A token names one level of your route tree, so a list of tokens
   describes a path from the root. Relative links (`'../detail'`) are not built by the library.
 
+### 6. Highlighting, title and announcements
+
+Under the default `'replace'` strategy a language switch rewrites the address bar **without
+navigating**. That is what makes it instant, and it is also why three things need help: `Router.url`
+keeps the old spelling, so `routerLinkActive` goes stale; nothing re-titles the page; and nothing tells
+a screen-reader user that the page changed language. The library covers all three.
+
+**Navigation highlighting.** Ask which localized route is active in *tokens*, which do not depend on
+the spelling:
+
+```ts
+import { Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { LocalizedRoutePipe } from 'ngx-i18n-routes';
+import { routing } from './core/i18n/localized-routing';
+
+@Component({
+  selector: 'app-nav',
+  imports: [RouterLink, LocalizedRoutePipe],
+  template: `
+    <a
+      [routerLink]="['users'] | localizedRoute"
+      [class.active]="routeState.isActive('users')"
+      [attr.aria-current]="routeState.isActive('users') ? 'page' : null"
+    >
+      Users
+    </a>
+  `,
+})
+export class Nav {
+  protected readonly routeState = routing.injectRouteState();
+}
+```
+
+`routeState.activeTokens()` is a signal of the tokens on the matched route, outermost first:
+`['users', 'detail']` on `/users/detail/42` and on `/benutzer/details/42` alike.
+`routeState.isActive(...tokens)` is true when the matched route starts with those tokens. Both change
+on navigation and stay the same across a language switch. The token names are checked against your
+dictionary.
+
+**Page title.** On every language switch the library asks your application's `TitleStrategy` to title
+the current page again (`updateTitle()` with the router's current snapshot). Put a translation *key* in
+the route `title` and translate it in the strategy:
+
+```ts
+// routes
+routing.route('list', { title: 'users.list.title', loadComponent: … })
+
+// translated-title.strategy.ts
+@Injectable()
+export class TranslatedTitleStrategy extends TitleStrategy {
+  private readonly translate = inject(TranslateService);
+  private readonly title = inject(Title);
+
+  override updateTitle(snapshot: RouterStateSnapshot): void {
+    const key = this.buildTitle(snapshot);
+    if (key !== undefined) {
+      // get() waits for the translation file, which may still be loading after a switch.
+      this.translate.get(key).subscribe((text) => this.title.setTitle(text));
+    }
+  }
+}
+
+// app.config.ts
+{ provide: TitleStrategy, useClass: TranslatedTitleStrategy }
+```
+
+- **Resolve the text asynchronously.** When the switch fires, your i18n library may still be loading
+  the new language. Read the translation through an API that waits for it, as above, rather than
+  synchronously.
+- A title produced by a **resolver** (`title: myTitleResolver`) is not resolved again: the strategy is
+  re-run with the snapshot the last navigation produced. Use a key and a strategy for titles that must
+  follow the language.
+- With Angular's default strategy the call simply sets the same title again.
+
+**Announcements.** Opt in to a polite live region that announces the document title after each
+navigation to another page and after each language switch:
+
+```ts
+// app.config.ts
+import { provideLocalizedRouteAnnouncer } from 'ngx-i18n-routes';
+
+providers: [
+  routing.provide(…),
+  provideLocalizedRouteAnnouncer(),
+]
+```
+
+- It adds one visually hidden `aria-live="polite"` element to the end of `<body>`; you render nothing.
+- The announcement waits until the application is stable, so a title translated after the translation
+  file has loaded is announced in the new language.
+- The page the visitor arrives on is not announced (the browser's page load is), nor is a re-spelling
+  of the current page or a jump to an anchor on it.
+- To word it yourself, pass `message`. It receives `{ title, language, reason }` (`reason` is
+  `'navigation'` or `'language'`), runs in an injection context, and may return nothing to stay silent:
+
+  ```ts
+  provideLocalizedRouteAnnouncer({
+    message: ({ title }) => inject(TranslateService).instant('a11y.nowOn', { title }),
+  })
+  ```
+- It is a separate provider, so an app that does not use it does not ship it. Browser only: nothing is
+  rendered on the server. It does not need the Angular CDK.
+
 ### Configuration reference
 
 `createLocalizedRouting(setup)` accepts:
@@ -273,8 +380,9 @@ export class UserRow {
 | `languageChangeStrategy` | — | `'replace'` | How a switch is applied to the URL. `'replace'` rewrites the bar in place (cosmetic, fastest). `'navigate'` re-navigates so the router state stays consistent — see below. |
 
 It returns a bundle: `routing.config` (the resolved config), `routing.route(token, route?)`,
-`routing.provide(activatorFactory)`, `routing.injectLanguage()` (the language store, typed with your
-languages) and `routing.injectLinks()` (the link builder, typed with your tokens and languages).
+`routing.provide(activatorFactory)`, and three typed accessors to call where `inject()` is allowed:
+`routing.injectLanguage()` (the language store), `routing.injectLinks()` (the link builder) and
+`routing.injectRouteState()` (the active route, in tokens).
 
 The config is checked as soon as `createLocalizedRouting` runs, so a mistake is reported at the line
 that made it:
@@ -296,10 +404,14 @@ applied, and with it what the **router** sees:
   navigation, nothing re-runs, history preserved. It's the cheapest option.
   - **Guaranteed:** the address bar is always spelled in the active language.
   - **Not guaranteed:** that the router agrees with the bar. Because no navigation occurs,
-    **`Router.url`, `ActivatedRoute` (`url`/`params`/`data`), `routerLinkActive`, guards, resolvers,
-    and route `title` keep the spelling of the last real navigation** until the next one. Drive any
+    **`Router.url`, `ActivatedRoute` (`url`/`params`/`data`), `routerLinkActive`, guards and
+    resolvers keep the state of the last real navigation** until the next one. Drive any
     language-reactive UI from `LocalizedLanguage` (its `current` signal / `changes`) rather than the
     route.
+  - **Covered for you:** navigation highlighting (`routing.injectRouteState().isActive(…)` instead of
+    `routerLinkActive`), the page title (your `TitleStrategy` is re-run on every switch) and an
+    announcement for assistive tech (`provideLocalizedRouteAnnouncer()`). See
+    [Highlighting, title and announcements](#6-highlighting-title-and-announcements).
 - **`'navigate'`.** Every re-spelling is a router navigation with `replaceUrl: true`; the library never
   edits the address bar behind the router's back.
   - **Guaranteed:** once navigation settles, **`Router.url` equals the address bar**, and
@@ -549,6 +661,24 @@ else through:
 A string parameter value that happens to equal a token name (a record literally named `list`, say)
 would be translated. Wrap it: `['users', 'detail', routeParam(name)] | localizedRoute`, with
 `protected readonly routeParam = routeParam;` on the component so the template can call it.
+
+### `routing.injectRouteState()`
+
+The active localized route, in canonical tokens. See
+[Highlighting, title and announcements](#6-highlighting-title-and-announcements).
+
+| member | type | notes |
+|---|---|---|
+| `activeTokens` | `Signal<readonly Token[]>` | The tokens of the matched route, outermost first. Levels without a token (parameters, plain paths) are not listed. Changes on navigation; keeps its value across a language switch. |
+| `isActive(...tokens)` | `(...tokens: Token[]) => boolean` | Whether the matched route starts with these tokens. Reads `activeTokens`, so a template binding follows navigation. |
+
+### `provideLocalizedRouteAnnouncer(options?)`
+
+Opt-in provider for the route announcer.
+
+| option | default | |
+|---|---|---|
+| `message` | the document title | `(announcement: { title, language, reason }) => string \| null \| undefined`. Runs in an injection context. Return nothing to stay silent. |
 
 ### `routing.injectLinks()`
 

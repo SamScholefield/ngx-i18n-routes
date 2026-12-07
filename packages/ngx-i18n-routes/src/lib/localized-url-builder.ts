@@ -42,6 +42,26 @@ function readTokenForLevel(snapshot: ActivatedRouteSnapshot): string | undefined
 }
 
 /**
+ * The canonical tokens of the route the router is on, outermost first: the
+ * token of every level of the primary-outlet chain that has one.
+ *
+ * @param router - The application router.
+ * @returns For example `['users', 'detail']` on `/benutzer/details/42`.
+ */
+export function readActiveTokens(router: Router): string[] {
+  const tokens: string[] = [];
+  let currentNode: ActivatedRouteSnapshot | null = router.routerState.snapshot.root;
+  while (currentNode !== null) {
+    const token = readTokenForLevel(currentNode);
+    if (token !== undefined) {
+      tokens.push(token);
+    }
+    currentNode = currentNode.firstChild;
+  }
+  return tokens;
+}
+
+/**
  * One entry of the command list handed to `router.createUrlTree`: a path
  * segment, or an object holding the matrix parameters of the segment before it.
  */

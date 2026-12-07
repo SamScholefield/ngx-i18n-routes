@@ -12,8 +12,7 @@ describe('App', () => {
       providers: [
         provideRouter([]),
         provideTranslateService(),
-        // Binds LOCALIZED_ROUTING_CONFIG + LANGUAGE_ACTIVATOR so the root's
-        // eager LocalizedLanguage injection resolves (activator is a no-op here).
+        // The app's localized routing, with a language activator that does nothing.
         routing.provide(() => () => undefined),
       ],
     }).compileComponents();

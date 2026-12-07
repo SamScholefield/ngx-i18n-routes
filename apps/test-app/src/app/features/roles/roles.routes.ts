@@ -12,14 +12,14 @@ export const ROLES_ROUTES: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: APP_PATHS.SECTION.LIST },
       routing.route('list', {
-        data: { feature: FEATURE, titleKey: `${FEATURE}.list.title` },
+        title: `${FEATURE}.list.title`,
         loadComponent: () => import('./roles-list/roles-list').then((m) => m.RolesList),
       }),
       routing.route('detail', {
         children: [
           {
             path: ':id',
-            data: { feature: FEATURE, titleKey: `${FEATURE}.detail.title` },
+            title: `${FEATURE}.detail.title`,
             loadComponent: () => import('./roles-detail/roles-detail').then((m) => m.RolesDetail),
           },
         ],

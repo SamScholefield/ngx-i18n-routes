@@ -31,7 +31,7 @@ export const routes: Routes = [
       }),
       {
         path: '**',
-        data: { titleKey: 'pageNotFound.title' },
+        title: 'pageNotFound.title',
         loadComponent: () =>
           import('./core/layout/page-not-found/page-not-found').then((m) => m.PageNotFound),
       },

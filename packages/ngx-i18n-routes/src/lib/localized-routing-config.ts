@@ -77,7 +77,7 @@ export interface LocalizedRoutingConfig<TLanguage extends string = string> {
   /** Every language the application can render routes in. */
   readonly supportedLanguages: readonly TLanguage[];
 
-  /** The language used when none can be detected from the entry URL. */
+  /** The language used when no other source names one. */
   readonly defaultLanguage: TLanguage;
 
   /** The single source of truth for how each route segment is spelled. */
@@ -89,6 +89,12 @@ export interface LocalizedRoutingConfig<TLanguage extends string = string> {
    */
   readonly persistence?: PersistenceConfig;
 
+  /**
+   * Whether the browser's preferred languages decide the starting language
+   * when neither a stored choice nor the entry URL names one. Defaults to
+   * `true`.
+   */
+  readonly browserLanguageFallback?: boolean;
   /** Whether the library keeps `<html lang>` in sync with the active language. Defaults to `true`. */
   readonly syncDocumentLang?: boolean;
 

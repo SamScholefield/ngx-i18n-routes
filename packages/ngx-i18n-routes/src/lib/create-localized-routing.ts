@@ -60,6 +60,13 @@ export interface LocalizedRoutingSetup<
    * cookie the server can read, a factory for your own, or `false` for none.
    */
   readonly persistence?: PersistenceConfig;
+  /**
+   * On a first visit to a URL that names no language (`/`, say), start in the
+   * language the visitor's browser prefers: `navigator.languages` in the
+   * browser, the `Accept-Language` header on the server. Default `true`; pass
+   * `false` to always start such a visit in `defaultLanguage`.
+   */
+  readonly browserLanguageFallback?: boolean;
   /** Keep `<html lang>` synced (default `true`). */
   readonly syncDocumentLang?: boolean;
   /** How a language switch is applied to the URL (default `'replace'`). */
@@ -125,6 +132,7 @@ export function createLocalizedRouting<
     defaultLanguage: setup.defaultLanguage ?? setup.supportedLanguages[0],
     dictionary: setup.dictionary,
     persistence: setup.persistence ?? { key: 'ngx-i18n-routes:lang' },
+    browserLanguageFallback: setup.browserLanguageFallback ?? true,
     syncDocumentLang: setup.syncDocumentLang ?? true,
     languageChangeStrategy: setup.languageChangeStrategy ?? 'replace',
   };

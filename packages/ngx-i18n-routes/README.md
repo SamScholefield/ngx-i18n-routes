@@ -23,7 +23,8 @@ A consumer declares, per path level, how a route segment is spelled in each lang
   re-run, no component teardown, browser history preserved.
 - **Deep-linking & auto-detection.** On first load the entry URL's language is detected and activated
   **before first paint** — open `/benutzer/alle` and it boots straight into German, no
-  default-then-flash.
+  default-then-flash. A URL that names no language (`/`) starts in the language the visitor's browser
+  prefers. See [Which language the app starts in](#which-language-the-app-starts-in).
 - **Dynamic params pass straight through.** Localized matchers sit only on word segments; ids and
   slugs on their own `:id` level are copied verbatim (`42` stays `42`) and still bind to component
   inputs.
@@ -265,7 +266,8 @@ export class UserRow {
 |---|---|---|---|
 | `supportedLanguages` | ✅ | — | Every language the app can render routes in. Drives detection and the switcher. |
 | `dictionary` | ✅ | — | Token → per-language spelling, one token per path level. Params are never listed (they pass through). |
-| `defaultLanguage` | — | `supportedLanguages[0]` | Used when no language can be detected from the entry URL. |
+| `defaultLanguage` | — | `supportedLanguages[0]` | The last resort: used when nothing is stored, the entry URL names no language and the browser prefers none of yours. |
+| `browserLanguageFallback` | — | `true` | Start a visit to a URL that names no language in the language the browser prefers. `false` starts it in `defaultLanguage`. See [Which language the app starts in](#which-language-the-app-starts-in). |
 | `persistence` | — | `{ key: 'ngx-i18n-routes:lang' }` | Where the visitor's choice is remembered: `{ key: '…' }` for `localStorage`, `cookiePersistence()` for a cookie, a factory for your own storage, or `false` for none. Only `set()` writes it; the language detected from the entry URL is never stored. A stored choice wins over the URL. See [Remembering the choice](#remembering-the-choice). |
 | `syncDocumentLang` | — | `true` | Keep `<html lang>` in step with the active language. Set `false` to manage it yourself. |
 | `languageChangeStrategy` | — | `'replace'` | How a switch is applied to the URL. `'replace'` rewrites the bar in place (cosmetic, fastest). `'navigate'` re-navigates so the router state stays consistent — see below. |
@@ -313,6 +315,34 @@ applied, and with it what the **router** sees:
     it fails.
   - The re-spelling is attempted once per navigation. If a redirect of your own sends the re-spelled
     URL somewhere else, or a guard rejects it, the library leaves things there rather than try again.
+
+### Which language the app starts in
+
+The starting language comes from the first of these that names a supported language. The order is
+fixed:
+
+1. **The stored choice**, if the visitor switched language on an earlier visit.
+2. **The entry URL**, when its spelling points to one language: `/benutzer/alle` is German.
+3. **The browser's preferred languages**: `navigator.languages` in the browser, the `Accept-Language`
+   header on the server. They are tried in the visitor's order; each is matched exactly first
+   (`pt-BR`), then by base language (`de-AT` starts the app in `de`).
+4. **`defaultLanguage`.**
+
+Step 3 only matters for a URL that names no language: `/`, a URL made of parameters only, or one whose
+segments are spelled the same in every language. A German browser opening `/` starts in German; the
+same browser opening `/users/list` gets English, because the URL says so.
+
+Notes:
+
+- **The browser language is never stored.** Only an explicit switch is. A visitor who never switches
+  is detected afresh on every visit.
+- **Turn it off** with `browserLanguageFallback: false`; such a visit then starts in `defaultLanguage`.
+- **Caching with server rendering.** The response to a URL that names no language now depends on the
+  `Accept-Language` header. If a shared cache or CDN sits in front of your server, send
+  `Vary: Accept-Language` for those URLs (or do not cache their HTML), or turn the fallback off.
+  URLs that name a language do not depend on the header.
+- `detectLanguageFromUrl(path, routing.config)` is exported for your own use and looks at the URL
+  only: it returns the language the URL is written in, or `defaultLanguage` when the URL names none.
 
 ### Remembering the choice
 
@@ -438,7 +468,9 @@ No extra setup is needed: with Angular SSR in place, **the server renders the la
 was asked for.**
 
 - **Detection.** The language is detected from the request URL, through the same code path as in the
-  browser (Angular's `Location`, which on the server holds the URL of the request).
+  browser (Angular's `Location`, which on the server holds the URL of the request). A URL that names
+  no language is rendered in the language of the request's `Accept-Language` header; see
+  [Which language the app starts in](#which-language-the-app-starts-in).
 - **Text.** Your activator is called on the server with that language, once per request, so your i18n
   library renders the text in it. Make sure the library can load its translations on the server: an
   HTTP loader needs an absolute URL there, or use a loader that reads the files directly.

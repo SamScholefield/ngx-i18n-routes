@@ -43,6 +43,25 @@ export function detectLanguageFromUrl<TLanguage extends string>(
   config: LocalizedRoutingConfig<TLanguage>,
   fallbackLanguage: TLanguage = config.defaultLanguage,
 ): TLanguage {
+  return identifyLanguageFromUrl(urlPath, config) ?? fallbackLanguage;
+}
+
+/**
+ * The language a URL is written in, or `null` when its spelling does not point
+ * to exactly one: no segment is a known spelling (`/`, `/42`), or two
+ * languages match equally often.
+ *
+ * {@link detectLanguageFromUrl} is this with a fallback. Startup uses this one
+ * directly, because "the URL does not say" is where the next source of the
+ * starting language takes over.
+ *
+ * @param urlPath - The path portion of the URL.
+ * @param config - The consumer's localized routing configuration.
+ */
+export function identifyLanguageFromUrl<TLanguage extends string>(
+  urlPath: string,
+  config: Pick<LocalizedRoutingConfig<TLanguage>, 'supportedLanguages' | 'dictionary'>,
+): TLanguage | null {
   const pathWithoutQuery = urlPath.split('?')[0].split('#')[0];
 
   const spellingsInUrl = pathWithoutQuery
@@ -68,21 +87,19 @@ export function detectLanguageFromUrl<TLanguage extends string>(
     }
   }
 
-  return pickWinningLanguage(votesByLanguage, fallbackLanguage);
+  return pickWinningLanguage(votesByLanguage);
 }
 
 /**
  * Picks the language with the strictly highest vote count.
  *
  * @param votesByLanguage - Vote tally per language.
- * @param fallbackLanguage - Returned on a zero score or a tie.
- * @returns The clear winner, or the fallback when there is none.
+ * @returns The clear winner, or `null` on a zero score or a tie.
  */
 function pickWinningLanguage<TLanguage extends string>(
   votesByLanguage: ReadonlyMap<TLanguage, number>,
-  fallbackLanguage: TLanguage,
-): TLanguage {
-  let winningLanguage: TLanguage = fallbackLanguage;
+): TLanguage | null {
+  let winningLanguage: TLanguage | null = null;
   let highestVotes = 0;
   let winnerIsUnique = false;
 
@@ -96,7 +113,7 @@ function pickWinningLanguage<TLanguage extends string>(
     }
   }
 
-  return highestVotes > 0 && winnerIsUnique ? winningLanguage : fallbackLanguage;
+  return highestVotes > 0 && winnerIsUnique ? winningLanguage : null;
 }
 
 /**

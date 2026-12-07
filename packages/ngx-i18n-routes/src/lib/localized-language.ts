@@ -17,8 +17,9 @@
  *
  * The store works out the starting language itself when it is created (a
  * stored choice first, then the language the entry URL is written in, then the
- * default) and activates it, so it is right from the first read: there is no
- * separate "initialise" step to call or to forget.
+ * browser's preferred languages, then the default) and activates it, so it is
+ * right from the first read: there is no separate "initialise" step to call or
+ * to forget.
  *
  * `set()` is the single entry point; route every language change through it.
  * It is also the only writer of the stored choice: startup reads storage but
@@ -32,9 +33,10 @@ import { inject, Injectable, signal } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 
 import { LANGUAGE_ACTIVATOR, LanguageActivator } from './language-activator';
-import { detectLanguageFromUrl } from './language-detection';
+import { identifyLanguageFromUrl } from './language-detection';
 import { resolveLanguagePersistence } from './language-persistence';
 import { LOCALIZED_ROUTING_CONFIG, LocalizedRoutingConfig } from './localized-routing-config';
+import { injectPreferredLanguages, matchPreferredLanguage } from './preferred-languages';
 import { normalizeLanguage } from './route-segment-dictionary';
 
 /**
@@ -100,9 +102,12 @@ export class LocalizedLanguage<TLanguage extends string = string> {
   }
 
   /**
-   * The language the app starts in: a stored choice wins over the entry URL,
-   * and the entry URL wins over the default. Nothing is stored here, since only
-   * {@link set} records a choice.
+   * The language the app starts in, from the first source that names one:
+   *   1. the stored choice,
+   *   2. the entry URL, when its spelling points to one language,
+   *   3. the browser's preferred languages (unless turned off),
+   *   4. the default language.
+   * Nothing is stored here, since only {@link set} records a choice.
    *
    * The entry URL is read through Angular's `Location`, not `window.location`:
    * that is the path as the router sees it, with the base href removed and,
@@ -115,7 +120,20 @@ export class LocalizedLanguage<TLanguage extends string = string> {
     if (stored !== null) {
       return stored;
     }
-    return detectLanguageFromUrl(this.location.path(), this.config);
+    const fromUrl = identifyLanguageFromUrl(this.location.path(), this.config);
+    if (fromUrl !== null) {
+      return fromUrl;
+    }
+    if (this.config.browserLanguageFallback !== false) {
+      const preferred = matchPreferredLanguage(
+        injectPreferredLanguages(),
+        this.config.supportedLanguages,
+      );
+      if (preferred !== null) {
+        return preferred;
+      }
+    }
+    return this.config.defaultLanguage;
   }
 
   /**

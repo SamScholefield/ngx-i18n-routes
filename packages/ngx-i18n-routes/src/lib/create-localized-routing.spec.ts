@@ -43,6 +43,17 @@ describe('createLocalizedRouting', () => {
     expect(routing.config.languageChangeStrategy).toBe('replace');
   });
 
+  it('falls back to the browser language by default, and lets it be turned off', () => {
+    expect(routing.config.browserLanguageFallback).toBe(true);
+
+    const r = createLocalizedRouting({
+      supportedLanguages: ['en', 'de'],
+      dictionary,
+      browserLanguageFallback: false,
+    });
+    expect(r.config.browserLanguageFallback).toBe(false);
+  });
+
   it('honours an explicit languageChangeStrategy', () => {
     const r = createLocalizedRouting({
       supportedLanguages: ['en', 'de'],

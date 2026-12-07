@@ -85,4 +85,39 @@ describe('server rendering', () => {
       expect(console.error).not.toHaveBeenCalled();
     });
   });
+
+  describe('a URL that names no language', () => {
+    const germanBrowser = { 'accept-language': 'de-AT,de;q=0.9,en;q=0.8' };
+
+    it("is rendered in the visitor's language, from the Accept-Language header", async () => {
+      const { html, activated } = await renderOnServer('/', { headers: germanBrowser });
+
+      expect(html).toContain('<html lang="de">');
+      expect(html).toContain('<a id="all" href="http://localhost/benutzer/alle">');
+      expect(activated).toEqual(['de']);
+    });
+
+    it('is rendered in the default language without the header', async () => {
+      const { html } = await renderOnServer('/');
+
+      expect(html).toContain('<html lang="en">');
+    });
+
+    it('is rendered in the default language when browserLanguageFallback is off', async () => {
+      const { html } = await renderOnServer('/', {
+        setup: { browserLanguageFallback: false },
+        headers: germanBrowser,
+      });
+
+      expect(html).toContain('<html lang="en">');
+    });
+  });
+
+  it('renders the language of the URL, whatever Accept-Language says', async () => {
+    const { html } = await renderOnServer('/users/all', {
+      headers: { 'accept-language': 'de' },
+    });
+
+    expect(html).toContain('<html lang="en">');
+  });
 });

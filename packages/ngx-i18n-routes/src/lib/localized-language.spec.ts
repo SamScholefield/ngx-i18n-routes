@@ -195,4 +195,56 @@ describe('LocalizedLanguage', () => {
       expect(document.documentElement.lang).toBe('xx');
     });
   });
+
+  describe("the browser's languages, when neither storage nor the entry URL names one", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    /** Makes this browser report the given list of preferred languages. */
+    const browserPrefers = (...languages: string[]) =>
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(languages);
+
+    it('starts a first visit to "/" in the visitor\'s language', () => {
+      browserPrefers('de-AT', 'de', 'en');
+
+      const { store, activator } = setup(persistedConfig, '/');
+
+      expect(store.current()).toBe('de');
+      expect(activator.mock.calls).toEqual([['de']]);
+    });
+
+    it('does not store the browser language: it is not a choice', () => {
+      browserPrefers('de');
+
+      setup(persistedConfig, '/');
+
+      expect(localStorage.length).toBe(0);
+    });
+
+    it('gives way to the language of the entry URL', () => {
+      browserPrefers('de');
+
+      expect(setup(persistedConfig, '/users').store.current()).toBe('en');
+    });
+
+    it('gives way to a stored choice', () => {
+      browserPrefers('de');
+      localStorage.setItem(STORAGE_KEY, 'en');
+
+      expect(setup(persistedConfig, '/').store.current()).toBe('en');
+    });
+
+    it('falls back to the default language when the browser prefers none of ours', () => {
+      browserPrefers('fr-FR', 'fr');
+
+      expect(setup({ ...baseConfig, defaultLanguage: 'de' }, '/').store.current()).toBe('de');
+    });
+
+    it('is skipped when browserLanguageFallback is off', () => {
+      browserPrefers('de');
+
+      const { store } = setup({ ...baseConfig, browserLanguageFallback: false }, '/');
+
+      expect(store.current()).toBe('en');
+    });
+  });
 });

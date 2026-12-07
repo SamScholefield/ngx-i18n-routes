@@ -54,6 +54,42 @@ jobs:
       - name: Check the public API
         run: npx nx run ngx-i18n-routes:api-report
 
+  # What only a browser can show: what is on the screen first, that a language
+  # switch rewrites the address without a reload, and what Back and Forward do.
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NX_DAEMON: 'false'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+
+      # Builds the library, installs its tarball, builds the demo app for production
+      # and runs the tests against that build.
+      - name: Browser tests of the demo app
+        run: npx nx e2e test-app
+
+      - name: Keep the traces of failed tests
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: dist/.playwright/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Proves the range in the package's peer dependencies at both of its ends: each
   # leg installs that Angular version in a throwaway workspace, installs the packed
   # library there, builds and tests a consumer app against it, and runs the library's

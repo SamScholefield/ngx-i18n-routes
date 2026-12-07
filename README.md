@@ -70,6 +70,7 @@ nx test ngx-i18n-routes -c coverage  # the same, with coverage and its threshold
 nx serve test-app          # run the demo at http://localhost:4200
 nx build test-app          # production build (→ dist/apps/test-app)
 nx test test-app           # app tests
+nx e2e test-app            # browser tests of the built demo (Playwright, see below)
 nx run-many -t lint,test,build  # everything (this is what CI runs)
 nx run ngx-i18n-routes:api-report         # check the public API against the committed report (CI runs it too)
 nx run ngx-i18n-routes:api-report:update  # accept an intended change to the public API
@@ -100,6 +101,32 @@ committed report, so a change to the public API always arrives as a reviewed dif
   support in `src/testing` is left out) and fails below the thresholds in
   `packages/ngx-i18n-routes/project.json`. It writes an HTML report to `coverage/ngx-i18n-routes/`.
   Only code a test imports is measured: a new file that no test touches does not lower the figure.
+
+## Browser tests
+
+`nx e2e test-app` builds the demo for production, serves that build
+([tools/serve-dist.mjs](tools/serve-dist.mjs)) and drives it in Chromium with Playwright. The tests
+are in [apps/test-app/e2e](apps/test-app/e2e) and cover what a unit test cannot show:
+
+- **The first paint.** A German deep link is German from the first thing on the screen, with the
+  German translation file made slow on purpose. Every state the page goes through is recorded, so a
+  flash of English fails the test.
+- **A language switch.** The address is re-spelled with no reload, no new history entry and the same
+  page component, and keyboard focus stays where it was.
+- **Back and Forward** across a switch.
+- **What is remembered.** A visit stores nothing, a switch is stored, and a stored choice wins over
+  the language of the next link.
+
+The first run needs Playwright's browser: `npx playwright install chromium`. To use the Chrome that
+is already on your machine instead:
+
+```bash
+E2E_BROWSER_CHANNEL=chrome nx e2e test-app
+```
+
+Pass Playwright's own options after `--`, for example `nx e2e test-app -- --headed` or `-- --ui`.
+The tests are named `*.e2e.ts` so that the unit-test runner leaves them alone, and they are
+type-checked before they run.
 
 ## Angular versions
 

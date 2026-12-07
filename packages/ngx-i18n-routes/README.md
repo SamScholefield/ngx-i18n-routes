@@ -590,6 +590,22 @@ routing.provide(() => {
 });
 ```
 
+**If your texts are loaded over the network, hold the first paint until they are here.** The package
+has the language itself in place before the first paint: the address, the links and `<html lang>` are
+right from the start. The texts are your i18n library's, and a page drawn before they arrive is
+empty, or in your fallback language when that file is the faster one. An app initializer that waits
+for the starting language closes the gap:
+
+```ts
+// ngx-translate
+provideAppInitializer(() => {
+  const translate = inject(TranslateService);
+  const startingLanguage = routing.injectLanguage().current();
+  // A failed download must not keep the app from starting.
+  return firstValueFrom(translate.use(startingLanguage)).catch(() => undefined);
+}),
+```
+
 ### Server-side rendering (SSR)
 
 No extra setup is needed: with Angular SSR in place, **the server renders the language of the URL it

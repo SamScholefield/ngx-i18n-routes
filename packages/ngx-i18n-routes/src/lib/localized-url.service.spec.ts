@@ -297,6 +297,76 @@ describe('LocalizedUrlService', () => {
       expect(router.url).toBe('/users/all');
     });
 
+    it('after a switch made while a navigation is under way, which still lands', async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+      });
+
+      const navigation = router.navigateByUrl('/users/detail/42');
+      language.set('de'); // before that navigation has landed
+
+      expect(await navigation).toBe(true);
+      await settled(router);
+      expect(location.path()).toBe('/benutzer/details/42');
+      expect(router.url).toBe('/benutzer/details/42');
+    });
+
+    it("after a switch made from the app's own NavigationEnd handler", async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+      });
+      // Subscribed after the library, so the library has already handled the event.
+      router.events.subscribe((event) => {
+        if (event instanceof NavigationEnd && event.url === '/users/detail/42') {
+          language.set('de');
+        }
+      });
+
+      await router.navigateByUrl('/users/detail/42');
+      await settled(router);
+
+      expect(location.path()).toBe('/benutzer/details/42');
+      expect(router.url).toBe('/benutzer/details/42');
+    });
+
+    it('after a switch made during a navigation that a guard then rejects', async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+        routesFirst: [{ path: 'private', canActivate: [() => false], component: Page }],
+      });
+
+      const navigation = router.navigateByUrl('/private');
+      language.set('de'); // before the guard has answered
+
+      expect(await navigation).toBe(false);
+      await settled(router);
+      // The visitor stays where they were, and that page is re-spelled.
+      expect(location.path()).toBe('/benutzer/alle');
+      expect(router.url).toBe('/benutzer/alle');
+    });
+
+    it('after a switch made during a navigation that then fails', async () => {
+      const failing = () => {
+        throw new Error('resolver failed');
+      };
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+        routesFirst: [{ path: 'broken', resolve: { data: failing }, component: Page }],
+      });
+
+      const navigation = router.navigateByUrl('/broken');
+      language.set('de'); // before the resolver has run
+
+      await expect(navigation).rejects.toThrow('resolver failed');
+      await settled(router);
+      expect(location.path()).toBe('/benutzer/alle');
+      expect(router.url).toBe('/benutzer/alle');
+    });
+
     it('and settle, even when the app redirects the re-spelled URL straight back', async () => {
       const { router, location } = await boot({
         startUrl: '/',
@@ -318,6 +388,37 @@ describe('LocalizedUrlService', () => {
       }
 
       expect(navigationsEnded).toBe(2); // the navigation itself, and one attempt to re-spell it
+      expect(router.url).toBe('/users/all');
+      expect(location.path()).toBe('/users/all');
+    });
+
+    it('and settle, even when a guard rejects the re-spelled URL', async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+        // The app refuses the German spelling of this page.
+        routesFirst: [
+          {
+            path: 'benutzer',
+            canActivate: [() => false],
+            children: [{ path: '**', component: Page }],
+          },
+        ],
+      });
+      let navigationsStarted = 0;
+      router.events.subscribe((event) => {
+        if (event instanceof NavigationStart) {
+          navigationsStarted++;
+        }
+      });
+
+      language.set('de');
+      // Long enough for a runaway loop to show, without waiting on it forever.
+      for (let turn = 0; turn < 25; turn++) {
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+
+      expect(navigationsStarted).toBe(1); // one attempt to re-spell, not repeated
       expect(router.url).toBe('/users/all');
       expect(location.path()).toBe('/users/all');
     });

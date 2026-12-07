@@ -248,8 +248,11 @@ applied, and with it what the **router** sees:
   - Resolver refetch and component rebuild still follow your `runGuardsAndResolvers` and
     `RouteReuseStrategy` — since the spelling change isn't a *param* change, add
     `runGuardsAndResolvers: 'always'` on routes whose resolvers should re-run per language.
+  - A switch made while another navigation is still under way does not interrupt it. The switch is
+    applied where that navigation lands, or to the page the visitor stays on if a guard rejects it or
+    it fails.
   - The re-spelling is attempted once per navigation. If a redirect of your own sends the re-spelled
-    URL somewhere else, the library leaves it there rather than try again.
+    URL somewhere else, or a guard rejects it, the library leaves things there rather than try again.
 
 ### Writing the activator for your i18n library
 

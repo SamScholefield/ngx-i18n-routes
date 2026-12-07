@@ -17,7 +17,11 @@
  *   - `'navigate'`: navigates to the re-spelled URL (`replaceUrl: true`) so the
  *     router re-runs and `Router.url` / `ActivatedRoute` stay consistent
  *     (`routerLinkActive`, etc.). Nothing is ever written past the router, so
- *     `Router.url` equals the displayed URL once navigation settles.
+ *     `Router.url` equals the displayed URL once navigation settles. A switch
+ *     made while another navigation is under way waits for it: starting a
+ *     re-spelling at that moment would cancel the navigation. It is applied
+ *     where that navigation lands, or to the page the visitor stays on if it
+ *     is rejected or fails.
  *
  * The default rewrite uses `Location.replaceState`, not `Router.navigate`:
  *   - `navigate` re-runs guards/resolvers and may rebuild components — more than
@@ -43,8 +47,13 @@
 import { isPlatformBrowser, Location } from '@angular/common';
 import { DestroyRef, inject, Injectable, PLATFORM_ID } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router } from '@angular/router';
-import { filter } from 'rxjs';
+import {
+  NavigationCancel,
+  NavigationCancellationCode,
+  NavigationEnd,
+  NavigationError,
+  Router,
+} from '@angular/router';
 
 import { LocalizedLanguage } from './localized-language';
 import { LOCALIZED_ROUTING_CONFIG } from './localized-routing-config';
@@ -65,10 +74,14 @@ export class LocalizedUrlService {
   private readonly runningInBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   /**
-   * The language this service's own re-spelling navigation is heading for
-   * while one is in flight (`'navigate'` strategy only), otherwise `null`.
+   * This service's own re-spelling navigation while one is in flight
+   * (`'navigate'` strategy only), with the language it is heading for;
+   * otherwise `null`.
    */
-  private respellingFor: string | null = null;
+  private respelling: { readonly language: string } | null = null;
+
+  /** Set once the application is torn down; late callbacks then do nothing. */
+  private destroyed = false;
 
   /**
    * Begins synchronising the address bar with the active language. Safe to call
@@ -84,19 +97,21 @@ export class LocalizedUrlService {
     if (!this.runningInBrowser) {
       return;
     }
+    this.destroyRef.onDestroy(() => (this.destroyed = true));
 
     // Trigger 1: normalise after each navigation (covers deep links + history).
-    this.router.events
-      .pipe(
-        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(() => this.normalizeAfterNavigation(this.language.current()));
+    this.router.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
+      if (event instanceof NavigationEnd) {
+        this.normalizeAfterNavigation(this.language.current());
+      } else if (event instanceof NavigationCancel || event instanceof NavigationError) {
+        this.normalizeAfterFailedNavigation(event);
+      }
+    });
 
     // Trigger 2: apply the new language to the URL (strategy-dependent).
     this.language.changes
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((language) => this.applyLanguageToUrl(language));
+      .subscribe((language) => this.applyLanguageSwitch(language));
   }
 
   /**
@@ -111,10 +126,78 @@ export class LocalizedUrlService {
    * @param activeLanguage - The language that is active now.
    */
   private normalizeAfterNavigation(activeLanguage: string): void {
-    if (this.respellingFor === activeLanguage) {
+    if (this.respelling?.language === activeLanguage) {
       return;
     }
     this.applyLanguageToUrl(activeLanguage);
+  }
+
+  /**
+   * Re-spells the page the visitor stays on when a navigation did not land
+   * (a guard rejected it, a resolver failed). Only `'navigate'` needs this: a
+   * language switch made during that navigation was held back for it, and no
+   * `NavigationEnd` will come to apply it.
+   *
+   * @param event - The event that reported the navigation as over.
+   */
+  private normalizeAfterFailedNavigation(event: NavigationCancel | NavigationError): void {
+    if (this.config.languageChangeStrategy !== 'navigate') {
+      return;
+    }
+    // Another navigation is taking over, because it replaced this one or this
+    // one redirected. That navigation is normalised when it ends.
+    if (
+      event instanceof NavigationCancel &&
+      (event.code === NavigationCancellationCode.SupersededByNewNavigation ||
+        event.code === NavigationCancellationCode.Redirect)
+    ) {
+      return;
+    }
+    // This service's own re-spelling was turned down. Asking again would get
+    // the same answer, forever.
+    if (this.respelling?.language === this.language.current()) {
+      return;
+    }
+    // Not from inside the event: the router is still unwinding the navigation.
+    this.respellWhenIdle();
+  }
+
+  /**
+   * Re-spells the URL after a language switch.
+   *
+   * Under `'navigate'` a switch can arrive while a navigation is still under
+   * way. Re-spelling at that moment would start from the page being left and
+   * cancel the navigation, so it is left to land first: the normalisation that
+   * follows every navigation then re-spells wherever it ends up.
+   *
+   * @param language - The language just switched to.
+   */
+  private applyLanguageSwitch(language: string): void {
+    if (
+      this.config.languageChangeStrategy === 'navigate' &&
+      this.router.currentNavigation() !== null
+    ) {
+      // The router also counts a navigation as current while it is announcing
+      // that it has ended, and by then this service has already normalised it.
+      // So look again once the router is done with the event.
+      this.respellWhenIdle();
+      return;
+    }
+    this.applyLanguageToUrl(language);
+  }
+
+  /**
+   * Under `'navigate'`: re-spells the URL once the router has finished what it
+   * is doing right now, unless another navigation is under way by then (that
+   * navigation is normalised when it ends).
+   */
+  private respellWhenIdle(): void {
+    queueMicrotask(() => {
+      if (this.destroyed || this.router.currentNavigation() !== null) {
+        return;
+      }
+      this.navigateToLocalizedUrl(this.language.current());
+    });
   }
 
   /**
@@ -153,11 +236,12 @@ export class LocalizedUrlService {
     }
 
     // replaceUrl keeps it in place: Back does not undo the re-spelling.
-    this.respellingFor = targetLanguage;
+    const attempt = { language: targetLanguage };
+    this.respelling = attempt;
     void this.router.navigateByUrl(localizedTree, { replaceUrl: true }).finally(() => {
       // Unless a newer re-spelling has taken over in the meantime.
-      if (this.respellingFor === targetLanguage) {
-        this.respellingFor = null;
+      if (this.respelling === attempt) {
+        this.respelling = null;
       }
     });
   }

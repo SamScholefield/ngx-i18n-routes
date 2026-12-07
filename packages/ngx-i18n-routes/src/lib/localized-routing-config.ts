@@ -61,7 +61,8 @@ export type PersistenceConfig = false | { readonly key?: string };
  *   never a `replaceState`. Guarantees that `Router.url` equals the address bar
  *   once navigation settles, so `ActivatedRoute.url` / `routerLinkActive` stay
  *   consistent. Guards re-run, and a navigation that lands on another
- *   language's spelling is followed by a second, replacing one. Resolver
+ *   language's spelling is followed by a second, replacing one. A switch made
+ *   during a navigation is applied when that navigation settles. Resolver
  *   refetch / component rebuild still follow your `runGuardsAndResolvers` and
  *   `RouteReuseStrategy` (add `runGuardsAndResolvers: 'always'` for resolver
  *   refetch).

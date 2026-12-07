@@ -85,6 +85,19 @@ export async function renderOnServer(path: string, options: ServerRenderOptions 
   const { config, activated } = testShellConfig(options);
   const url = `http://localhost${path}`;
 
+  // Newer versions of Angular refuse to render for a host that is not listed in
+  // `allowedHosts`. Angular 21.1 does not have the option: as a variable and not
+  // an object literal, this compiles there too, and 21.1 ignores what it does not know.
+  const renderOptions = {
+    document: TEST_PAGE,
+    url,
+    allowedHosts: ['localhost'],
+    // `@angular/ssr` provides the incoming request at the platform level.
+    platformProviders: [
+      { provide: REQUEST, useValue: new Request(url, { headers: options.headers }) },
+    ],
+  };
+
   const html = await puttingGlobalsBack(() =>
     renderApplication(
       (context: BootstrapContext) =>
@@ -93,15 +106,7 @@ export async function renderOnServer(path: string, options: ServerRenderOptions 
           { providers: [provideServerRendering(), ...config.providers] },
           context,
         ),
-      {
-        document: TEST_PAGE,
-        url,
-        allowedHosts: ['localhost'],
-        // `@angular/ssr` provides the incoming request at the platform level.
-        platformProviders: [
-          { provide: REQUEST, useValue: new Request(url, { headers: options.headers }) },
-        ],
-      },
+      renderOptions,
     ),
   );
 

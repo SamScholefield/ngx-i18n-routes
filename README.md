@@ -73,7 +73,14 @@ nx test test-app           # app tests
 nx run-many -t lint,test,build  # everything (this is what CI runs)
 nx run ngx-i18n-routes:api-report         # check the public API against the committed report (CI runs it too)
 nx run ngx-i18n-routes:api-report:update  # accept an intended change to the public API
+node tools/compat/check.mjs 22            # check the built library on an Angular version (see below)
 ```
+
+Try it: serve the app, deep-link `http://localhost:4200/benutzer/alle` — it
+renders the Users list in German; switch EN ↔ DE in the header and watch the URL
+re-spell in place (no reload, history preserved). Open a detail page
+(`/benutzer/details/2`) and switch language to see the `2` pass straight through
+the localized URL (`/users/detail/2`).
 
 ## The public API guard
 
@@ -94,8 +101,42 @@ committed report, so a change to the public API always arrives as a reviewed dif
   `packages/ngx-i18n-routes/project.json`. It writes an HTML report to `coverage/ngx-i18n-routes/`.
   Only code a test imports is measured: a new file that no test touches does not lower the figure.
 
-Try it: serve the app, deep-link `http://localhost:4200/benutzer/alle` — it
-renders the Users list in German; switch EN ↔ DE in the header and watch the URL
-re-spell in place (no reload, history preserved). Open a detail page
-(`/benutzer/details/2`) and switch language to see the `2` pass straight through
-the localized URL (`/users/detail/2`).
+## Angular versions
+
+The package supports Angular 21.1 through 22: its peer dependencies say `>=21.1.0 <23.0.0`.
+
+**The workspace itself develops on Angular 21**, and stays there for as long as 21 is supported.
+Angular asks that a library is built with a version no newer than the apps that install it, because
+the app's compiler finishes the compilation of the published code. Building on 22 would cut off every
+Angular 21 app. The workspace builds on 21.2, a minor above the oldest version the range accepts: the
+compatibility check below is what shows that the published build still works on 21.1.0. The Nx
+version in use (22.7) supports Angular 19 to 21, so it fits; moving the workspace to Angular 22 would
+need Nx 24 and TypeScript 6, and is a job for the release that drops Angular 21.
+
+**The compatibility check** proves the range at both ends. `node tools/compat/check.mjs <version>`
+sets up a throwaway Angular CLI workspace outside this repository with that Angular version and the
+tools that belong to it, and then:
+
+1. installs the packed library, where npm checks the peer dependencies;
+2. builds [a small consumer app](tools/compat/fixture/app) against it for production, with the
+   package's type definitions checked (`skipLibCheck` is off);
+3. runs the consumer app's tests;
+4. runs the library's own unit tests, compiled from source by that Angular version;
+5. builds the library from source with that version's ng-packagr.
+
+CI runs it on every pull request for `21.1.0`, the oldest version the range accepts, and for `22`,
+the newest release of the newest major. To run it yourself, build the library first:
+
+```bash
+nx build ngx-i18n-routes
+node tools/compat/check.mjs 21.1.0
+node tools/compat/check.mjs 22
+```
+
+It needs npm 11.6 or newer, which Node 24.8 and later ship. Older versions, including every npm 10
+(the one Node 22 ships), crash while resolving a new install of vitest 4.1, with or without this
+package. That is why the CI job runs the check on Node 24. The workspace's own `npm ci` is not
+affected, because it installs from the lockfile.
+
+When the range changes, change it in `packages/ngx-i18n-routes/package.json`, in the matrix in
+`.github/workflows/ci.yml`, and in the table in the package's README.

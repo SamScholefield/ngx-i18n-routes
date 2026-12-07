@@ -53,3 +53,43 @@ jobs:
       # the built type definitions differ from the committed API report.
       - name: Check the public API
         run: npx nx run ngx-i18n-routes:api-report
+
+  # Proves the range in the package's peer dependencies at both of its ends: each
+  # leg installs that Angular version in a throwaway workspace, installs the packed
+  # library there, builds and tests a consumer app against it, and runs the library's
+  # own unit tests on that version. See tools/compat/check.mjs.
+  compat:
+    name: Angular ${{ matrix.angular }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version the package accepts, and the newest release of the
+        # newest major it accepts.
+        angular: ['21.1.0', '22']
+    env:
+      NX_DAEMON: 'false'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the library
+        run: npx nx build ngx-i18n-routes
+
+      # The check installs without a lockfile. npm before 11.6, which includes the
+      # npm 10 that Node 22 ships, crashes while resolving vitest 4.1 that way. Node 24
+      # ships a newer npm, and both Angular versions support it.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Check the package on Angular ${{ matrix.angular }}
+        run: node tools/compat/check.mjs ${{ matrix.angular }}

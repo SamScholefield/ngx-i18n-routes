@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LANGUAGE_ACTIVATOR } from './language-activator';
 import { LocalizedLanguage } from './localized-language';
@@ -27,7 +27,7 @@ describe('LocalizedRoutePipe', () => {
       providers: [
         LocalizedRoutePipe,
         { provide: LOCALIZED_ROUTING_CONFIG, useValue: config },
-        { provide: LANGUAGE_ACTIVATOR, useValue: () => {} },
+        { provide: LANGUAGE_ACTIVATOR, useValue: vi.fn() },
       ],
     });
     language = TestBed.inject(LocalizedLanguage);

@@ -15,23 +15,25 @@ function segments(...paths: string[]): UrlSegment[] {
 
 describe('createLocalizedSegmentMatcher', () => {
   const matcher = createLocalizedSegmentMatcher('users', dictionary);
+  // The matcher only reads the segments; the segment group and route are unused.
+  const match = (...paths: string[]) => matcher(segments(...paths), null as never, null as never);
 
   it('matches the canonical spelling and consumes exactly one segment', () => {
-    const result = matcher(segments('users', 'create'), null!, null!);
+    const result = match('users', 'create');
     expect(result?.consumed.map((s) => s.path)).toEqual(['users']);
   });
 
   it('matches every language spelling', () => {
-    const result = matcher(segments('benutzer'), null!, null!);
+    const result = match('benutzer');
     expect(result?.consumed.map((s) => s.path)).toEqual(['benutzer']);
   });
 
   it('rejects other segments', () => {
-    expect(matcher(segments('erstellen'), null!, null!)).toBeNull();
-    expect(matcher(segments('123'), null!, null!)).toBeNull();
+    expect(match('erstellen')).toBeNull();
+    expect(match('123')).toBeNull();
   });
 
   it('rejects an empty segment list', () => {
-    expect(matcher([], null!, null!)).toBeNull();
+    expect(match()).toBeNull();
   });
 });

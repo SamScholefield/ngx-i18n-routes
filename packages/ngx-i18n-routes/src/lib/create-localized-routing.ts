@@ -17,7 +17,7 @@
  * ---------------------------------------------------------------------------
  */
 
-import { isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser, Location } from '@angular/common';
 import {
   EnvironmentProviders,
   inject,
@@ -142,7 +142,10 @@ export function createLocalizedRouting<
         const runningInBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
         // Detect the entry URL's language (server falls back to the default).
-        const entryPath = runningInBrowser ? window.location.pathname : '/';
+        // Read it through Angular's Location, not `window.location`: that is
+        // the path as the router sees it, with the base href removed and, under
+        // hash routing, taken from the hash.
+        const entryPath = runningInBrowser ? inject(Location).path() : '/';
         const initial = detectLanguageFromUrl(entryPath, config);
 
         // Seed (persisted wins over URL) + activate before first paint, then

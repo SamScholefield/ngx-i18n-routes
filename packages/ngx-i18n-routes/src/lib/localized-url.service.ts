@@ -22,9 +22,14 @@
  *     'navigate'` when you want it).
  *   - `replaceState` only edits the current history entry's URL.
  *
- * Critical detail: `replaceState` is called with the existing `history.state`
- * so Angular's stored navigation id and any custom state survive. Dropping it
- * would break scroll restoration and Back/Forward state.
+ * Critical detail: `replaceState` is called with the entry's existing history
+ * state so Angular's stored navigation id and any custom state survive.
+ * Dropping it would break scroll restoration and Back/Forward state.
+ *
+ * The displayed URL is always read and written through Angular's `Location`,
+ * never `window.location` or `history`. That keeps the service correct under
+ * hash routing and behind a base href, where the browser's own URL is not the
+ * URL the router works with.
  *
  * This service is i18n-library-agnostic: it depends only on the library-owned
  * {@link LocalizedLanguage} store and the {@link LOCALIZED_ROUTING_CONFIG}
@@ -124,15 +129,16 @@ export class LocalizedUrlService {
     // Compare against the displayed URL, not Router.url. Router.url tracks the
     // last router navigation; Location.replaceState (which this very method
     // uses) bypasses the router, so Router.url goes stale after the first swap.
-    const displayedUrl =
-      window.location.pathname + window.location.search + window.location.hash;
+    // Parsing and re-serialising gives both sides the router's own encoding, so
+    // a URL that only differs in how a character is escaped counts as equal.
+    const displayedUrl = this.router.serializeUrl(this.router.parseUrl(this.location.path(true)));
     if (localizedUrl === displayedUrl) {
       return;
     }
 
-    const [pathPortion, queryPortion = ''] = localizedUrl.split('?');
-
-    // Preserve history.state so navigation id / scroll restoration survive.
-    this.location.replaceState(pathPortion, queryPortion, history.state);
+    // Preserve the entry's history state so the navigation id and scroll
+    // restoration survive. The URL goes in whole: Location adds the base href
+    // or the hash prefix itself.
+    this.location.replaceState(localizedUrl, '', this.location.getState());
   }
 }

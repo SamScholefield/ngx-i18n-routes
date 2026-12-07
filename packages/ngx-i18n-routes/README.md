@@ -43,6 +43,9 @@ A consumer declares, per path level, how a route segment is spelled in each lang
   URL rebuild each; there are no timers, watchers, or polling. Under zoneless the link pipe only runs
   when a view is actually checked. The shipped bundle is ~11 kB gzipped, tree-shaken further by what
   you import.
+- **Any location strategy.** The URL is read and written through Angular's `Location`, so hash
+  routing (`withHashLocation()`) and an app served from a sub-path (`<base href="/app/">`) behave the
+  same as an app at the root.
 - **SSR-safe.** Every browser-only API (`localStorage`, `window`, `replaceState`, `<html lang>`) is
   guarded by `isPlatformBrowser`, so it renders on the server without crashing (see
   [SSR](#server-side-rendering-ssr) for rendering the right language server-side).

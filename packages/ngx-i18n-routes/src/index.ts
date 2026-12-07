@@ -27,6 +27,8 @@ export * from './lib/localized-language';
 export * from './lib/language-activator';
 export * from './lib/localized-routing-config';
 export * from './lib/localized-route.pipe';
+export { routeParam } from './lib/localized-links';
+export type { LocalizedLinkPart, LocalizedLinks, RouteParam } from './lib/localized-links';
 
 // Advanced / low-level building blocks (most consumers never touch these)
 export * from './lib/route-segment-dictionary';

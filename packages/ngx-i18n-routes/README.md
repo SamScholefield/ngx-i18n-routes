@@ -203,6 +203,58 @@ export class LanguageSwitcher {
 language change through `language.set()`** — it's the single dial the URLs, links, `<html lang>`, and
 your i18n library all follow.
 
+### 5. Link to localized routes
+
+In a template, pipe a `routerLink` array through `localizedRoute`. In code, use the link builder from
+`routing.injectLinks()`:
+
+```ts
+import { Component, inject, input } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { LocalizedRoutePipe, routeParam } from 'ngx-i18n-routes';
+import { routing } from './core/i18n/localized-routing';
+
+@Component({
+  selector: 'app-user-row',
+  imports: [RouterLink, LocalizedRoutePipe],
+  template: `
+    <a [routerLink]="['users', 'detail', id()] | localizedRoute">Open</a>
+    <!-- en: /users/detail/42   ·   de: /benutzer/details/42 -->
+    <button (click)="open()">Open</button>
+    <a [routerLink]="links.currentUrlIn('de')">Deutsch</a>
+  `,
+})
+export class UserRow {
+  readonly id = input.required<number>();
+  readonly slug = input.required<string>();
+
+  private readonly router = inject(Router);
+  protected readonly links = routing.injectLinks();
+
+  protected open(): void {
+    this.router.navigate(this.links.commands('users', 'detail', this.id()));
+  }
+
+  protected openBySlug(): void {
+    this.router.navigate(this.links.commands('users', 'detail', routeParam(this.slug())));
+  }
+}
+```
+
+- **`links.commands(...parts)`** returns router commands for an absolute link in the active language.
+  A bare string must be a token of your dictionary, so a misspelled token is a compile error. A number
+  is written as it is. Any other string goes through **`routeParam(value)`**, which marks it as a
+  parameter value. Objects the router understands (matrix parameters such as `{ sort: 'name' }`) pass
+  through.
+- **`links.currentUrlIn(language)`** returns the page the router is on as a `UrlTree` spelled in
+  another language, with its route parameters, matrix parameters, query string and fragment. Bind it
+  to `routerLink` for a language-switcher link, or serialize it for `hreflang` alternates
+  (`router.serializeUrl(links.currentUrlIn('de'))`).
+- Both read signals, so a template binding or a `computed` that calls them follows a language switch
+  and a navigation.
+- **Links are always absolute.** A token names one level of your route tree, so a list of tokens
+  describes a path from the root. Relative links (`'../detail'`) are not built by the library.
+
 ### Configuration reference
 
 `createLocalizedRouting(setup)` accepts:
@@ -217,8 +269,8 @@ your i18n library all follow.
 | `languageChangeStrategy` | — | `'replace'` | How a switch is applied to the URL. `'replace'` rewrites the bar in place (cosmetic, fastest). `'navigate'` re-navigates so the router state stays consistent — see below. |
 
 It returns a bundle: `routing.config` (the resolved config), `routing.route(token, route?)`,
-`routing.provide(activatorFactory)` and `routing.injectLanguage()` (the language store, typed with your
-languages).
+`routing.provide(activatorFactory)`, `routing.injectLanguage()` (the language store, typed with your
+languages) and `routing.injectLinks()` (the link builder, typed with your tokens and languages).
 
 The config is checked as soon as `createLocalizedRouting` runs, so a mistake is reported at the line
 that made it:
@@ -355,12 +407,35 @@ instance, with `TLanguage` = `string`).
 
 ### `LocalizedRoutePipe` (`localizedRoute`)
 
-Builds a localized `routerLink` array — translating canonical tokens, passing params through:
+Builds a localized, absolute `routerLink` array — translating canonical tokens, passing everything
+else through:
 
 ```html
 <a [routerLink]="['users', 'detail', userId()] | localizedRoute">Open</a>
 <!-- en: /users/detail/42   ·   de: /benutzer/details/42   (42 passes through) -->
 ```
+
+| input entry | what happens |
+|---|---|
+| a string that is a dictionary token | translated to the active language |
+| any other string, or a number | passed through (a parameter value) |
+| `routeParam(value)` | written as it is, even when the value equals a token name |
+| an object | passed through to the router (matrix parameters, for example) |
+
+`null` or `undefined` instead of an array gives `null`, which `routerLink` renders as no link.
+
+A string parameter value that happens to equal a token name (a record literally named `list`, say)
+would be translated. Wrap it: `['users', 'detail', routeParam(name)] | localizedRoute`, with
+`protected readonly routeParam = routeParam;` on the component so the template can call it.
+
+### `routing.injectLinks()`
+
+The link builder for code. See [Link to localized routes](#5-link-to-localized-routes).
+
+| member | type | notes |
+|---|---|---|
+| `commands(...parts)` | `(...parts: LocalizedLinkPart<Token>[]) => unknown[]` | Router commands for an absolute link in the active language. Bare strings must be dictionary tokens; numbers, `routeParam()` values and router objects are written as they are. |
+| `currentUrlIn(language)` | `(language: TLanguage) => UrlTree` | The current page spelled in another language, keeping parameters, query string and fragment. |
 
 ### Low-level exports
 

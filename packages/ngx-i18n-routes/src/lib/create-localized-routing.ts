@@ -28,6 +28,7 @@ import { Route } from '@angular/router';
 import { assertUsableRoutingConfig, findRoutingConfigWarnings } from './config-validation';
 import { LANGUAGE_ACTIVATOR, LanguageActivator } from './language-activator';
 import { LocalizedLanguage } from './localized-language';
+import { LocalizedLinks, LocalizedLinksService } from './localized-links';
 import { createLocalizedSegmentMatcher } from './localized-route-matcher';
 import {
   LOCALIZED_ROUTING_CONFIG,
@@ -90,6 +91,13 @@ export interface LocalizedRouting<
    * is narrower.
    */
   injectLanguage(): LocalizedLanguage<TLanguage>;
+  /**
+   * Injects the link builder for code: `commands('users', 'detail', 42)` gives
+   * router commands in the active language, with the token names checked
+   * against the dictionary, and `currentUrlIn('de')` gives the current page in
+   * another language. Call it where `inject()` is allowed.
+   */
+  injectLinks(): LocalizedLinks<Extract<keyof TDictionary, string>, TLanguage>;
 }
 
 /**
@@ -155,5 +163,9 @@ export function createLocalizedRouting<
     return inject<LocalizedLanguage<TLanguage>>(LocalizedLanguage);
   }
 
-  return { config, route, provide, injectLanguage };
+  function injectLinks(): LocalizedLinks<Extract<keyof TDictionary, string>, TLanguage> {
+    return inject(LocalizedLinksService);
+  }
+
+  return { config, route, provide, injectLanguage, injectLinks };
 }

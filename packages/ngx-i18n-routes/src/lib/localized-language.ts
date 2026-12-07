@@ -31,17 +31,28 @@ import { DOCUMENT, isPlatformBrowser, Location } from '@angular/common';
 import { effect, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 
-import { LANGUAGE_ACTIVATOR } from './language-activator';
+import { LANGUAGE_ACTIVATOR, LanguageActivator } from './language-activator';
 import { detectLanguageFromUrl } from './language-detection';
-import { LOCALIZED_ROUTING_CONFIG } from './localized-routing-config';
+import { LOCALIZED_ROUTING_CONFIG, LocalizedRoutingConfig } from './localized-routing-config';
 import { normalizeLanguage } from './route-segment-dictionary';
 
 const DEFAULT_STORAGE_KEY = 'ngx-i18n-routes:lang';
 
+/**
+ * The active-language store.
+ *
+ * `TLanguage` is the union of the configured languages. A plain
+ * `inject(LocalizedLanguage)` needs no type argument and works with `string`;
+ * `routing.injectLanguage()` returns the same store typed with the languages
+ * passed to `createLocalizedRouting`, so `set('fr')` is a compile error in an
+ * app configured for `'en' | 'de'`.
+ */
 @Injectable({ providedIn: 'root' })
-export class LocalizedLanguage {
-  private readonly config = inject(LOCALIZED_ROUTING_CONFIG);
-  private readonly activate = inject(LANGUAGE_ACTIVATOR);
+export class LocalizedLanguage<TLanguage extends string = string> {
+  // The tokens are untyped (one store serves the whole app); the config bound
+  // to them is the one `TLanguage` was inferred from.
+  private readonly config = inject(LOCALIZED_ROUTING_CONFIG) as LocalizedRoutingConfig<TLanguage>;
+  private readonly activate = inject(LANGUAGE_ACTIVATOR) as LanguageActivator<TLanguage>;
   private readonly document = inject(DOCUMENT);
   private readonly location = inject(Location);
   private readonly runningInBrowser = isPlatformBrowser(inject(PLATFORM_ID));
@@ -53,18 +64,18 @@ export class LocalizedLanguage {
       : (this.config.persistence?.key ?? DEFAULT_STORAGE_KEY);
 
   /** Every language the app supports (from config). */
-  readonly supported: readonly string[] = this.config.supportedLanguages;
+  readonly supported: readonly TLanguage[] = this.config.supportedLanguages;
 
-  private readonly _current = signal<string>(this.resolveStartingLanguage());
+  private readonly _current = signal<TLanguage>(this.resolveStartingLanguage());
   /** The active language, synchronous source of truth. Read this anywhere. */
   readonly current = this._current.asReadonly();
 
-  private readonly _changes = new Subject<string>();
+  private readonly _changes = new Subject<TLanguage>();
   /**
    * Emits on every {@link set} that changes the language. The starting
    * language is not a change and is never emitted.
    */
-  readonly changes: Observable<string> = this._changes.asObservable();
+  readonly changes: Observable<TLanguage> = this._changes.asObservable();
 
   // Accessibility: keep <html lang> in step with the active language so
   // assistive tech pronounces translated content correctly.
@@ -88,7 +99,7 @@ export class LocalizedLanguage {
    * Calling it with the language that is already active is still an explicit
    * choice, so it is stored, but nothing is re-activated or emitted.
    */
-  set(language: string): void {
+  set(language: TLanguage): void {
     const normalized = normalizeLanguage(language, this.config);
     this.persist(normalized);
     if (normalized === this._current()) {
@@ -108,7 +119,7 @@ export class LocalizedLanguage {
    * that is the path as the router sees it, with the base href removed and,
    * under hash routing, taken from the hash.
    */
-  private resolveStartingLanguage(): string {
+  private resolveStartingLanguage(): TLanguage {
     const stored = this.readStored();
     if (stored !== null) {
       return stored;
@@ -122,7 +133,7 @@ export class LocalizedLanguage {
    * be missing, blocked by policy or throw on access; all of those read as
    * "nothing stored".
    */
-  private readStored(): string | null {
+  private readStored(): TLanguage | null {
     if (!this.runningInBrowser || this.storageKey === null) {
       return null;
     }
@@ -132,8 +143,7 @@ export class LocalizedLanguage {
     } catch {
       return null;
     }
-    const supported = this.config.supportedLanguages as readonly string[];
-    return value !== null && supported.includes(value) ? value : null;
+    return this.config.supportedLanguages.find((language) => language === value) ?? null;
   }
 
   /**
@@ -141,7 +151,7 @@ export class LocalizedLanguage {
    * break a language switch, so a failed write is dropped: the choice then
    * simply lasts for this page load only.
    */
-  private persist(language: string): void {
+  private persist(language: TLanguage): void {
     if (!this.runningInBrowser || this.storageKey === null) {
       return;
     }

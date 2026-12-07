@@ -1,6 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
+import { Signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Observable } from 'rxjs';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  MockInstance,
+  vi,
+} from 'vitest';
 
 import { createLocalizedRouting } from './create-localized-routing';
+import { LocalizedLanguage } from './localized-language';
 import { RouteSegmentDictionary } from './localized-routing-config';
 
 const dictionary = {
@@ -61,6 +74,39 @@ describe('createLocalizedRouting', () => {
     expect(match('users')?.consumed.length).toBe(1); // canonical
     expect(match('benutzer')?.consumed.length).toBe(1); // German spelling
     expect(match('xyz')).toBeNull();
+  });
+
+  describe('injectLanguage()', () => {
+    beforeEach(() => {
+      localStorage.clear();
+      TestBed.configureTestingModule({ providers: [routing.provide(() => () => undefined)] });
+    });
+
+    it('returns the language store', () => {
+      const language = TestBed.runInInjectionContext(() => routing.injectLanguage());
+
+      expect(language).toBe(TestBed.inject(LocalizedLanguage));
+    });
+
+    it('types the store with the configured languages', () => {
+      const language = TestBed.runInInjectionContext(() => routing.injectLanguage());
+
+      expectTypeOf(language.current).toEqualTypeOf<Signal<'en' | 'de'>>();
+      expectTypeOf(language.supported).toEqualTypeOf<readonly ('en' | 'de')[]>();
+      expectTypeOf(language.changes).toEqualTypeOf<Observable<'en' | 'de'>>();
+      expectTypeOf(language.set).parameter(0).toEqualTypeOf<'en' | 'de'>();
+      // @ts-expect-error 'fr' is not one of the configured languages
+      language.set('fr');
+    });
+
+    it('leaves a plain inject(LocalizedLanguage) usable without a type argument', () => {
+      const language = TestBed.inject(LocalizedLanguage);
+
+      expectTypeOf(language).toEqualTypeOf<LocalizedLanguage<string>>();
+      expectTypeOf(language.current).toEqualTypeOf<Signal<string>>();
+      language.set('de'); // any string compiles here
+      expect(language.current()).toBe('de');
+    });
   });
 
   describe('config validation', () => {

@@ -176,8 +176,8 @@ objects; only translatable word levels are wrapped.
 ### 4. Read or switch the language anywhere
 
 ```ts
-import { Component, inject } from '@angular/core';
-import { LocalizedLanguage } from 'ngx-i18n-routes';
+import { Component } from '@angular/core';
+import { routing } from './core/i18n/localized-routing';
 
 @Component({
   selector: 'app-language-switcher',
@@ -190,9 +190,14 @@ import { LocalizedLanguage } from 'ngx-i18n-routes';
   `,
 })
 export class LanguageSwitcher {
-  protected readonly language = inject(LocalizedLanguage);
+  protected readonly language = routing.injectLanguage();
 }
 ```
+
+`routing.injectLanguage()` returns the language store typed with **your** languages: here
+`language.current()` is `'en' | 'de'`, and `language.set('fr')` does not compile. Call it wherever
+`inject()` is allowed. A plain `inject(LocalizedLanguage)` returns the same instance typed with
+`string`, for code that does not know the app's languages (a shared component library, for example).
 
 `language.current()` is a synchronous signal, so it reacts everywhere it's read. **Route every
 language change through `language.set()`** — it's the single dial the URLs, links, `<html lang>`, and
@@ -211,8 +216,9 @@ your i18n library all follow.
 | `syncDocumentLang` | — | `true` | Keep `<html lang>` in step with the active language. Set `false` to manage it yourself. |
 | `languageChangeStrategy` | — | `'replace'` | How a switch is applied to the URL. `'replace'` rewrites the bar in place (cosmetic, fastest). `'navigate'` re-navigates so the router state stays consistent — see below. |
 
-It returns a bundle: `routing.config` (the resolved config), `routing.route(token, route?)`, and
-`routing.provide(activatorFactory)`.
+It returns a bundle: `routing.config` (the resolved config), `routing.route(token, route?)`,
+`routing.provide(activatorFactory)` and `routing.injectLanguage()` (the language store, typed with your
+languages).
 
 The config is checked as soon as `createLocalizedRouting` runs, so a mistake is reported at the line
 that made it:
@@ -336,14 +342,16 @@ and effects.
 
 ### `LocalizedLanguage`
 
-The library-owned source of truth for the active language. Inject it anywhere.
+The library-owned source of truth for the active language. Get it with `routing.injectLanguage()`
+(typed with your languages, written `TLanguage` below) or `inject(LocalizedLanguage)` (the same
+instance, with `TLanguage` = `string`).
 
 | member | type | notes |
 |---|---|---|
-| `current` | `Signal<string>` | The active language. Synchronous — reads never lag. |
-| `supported` | `readonly string[]` | Your configured languages. |
-| `set(language)` | `(language: string) => void` | Switch language: updates the signal synchronously (URLs/links re-spell immediately), stores the choice, activates your i18n library, then emits on `changes`. Unknown values normalize to the default. Calling it with the active language still stores the choice, without re-activating or emitting. |
-| `changes` | `Observable<string>` | Emits on every user-driven `set()` (never on the boot-time seed). |
+| `current` | `Signal<TLanguage>` | The active language. Synchronous — reads never lag. It is already the right language when the store is first read: the starting language is worked out when the store is created. |
+| `supported` | `readonly TLanguage[]` | Your configured languages. |
+| `set(language)` | `(language: TLanguage) => void` | Switch language: updates the signal synchronously (URLs/links re-spell immediately), stores the choice, activates your i18n library, then emits on `changes`. Unknown values normalize to the default. Calling it with the active language still stores the choice, without re-activating or emitting. |
+| `changes` | `Observable<TLanguage>` | Emits on every `set()` that changes the language. The starting language is not a change and is never emitted. |
 
 ### `LocalizedRoutePipe` (`localizedRoute`)
 

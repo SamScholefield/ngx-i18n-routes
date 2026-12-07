@@ -1,10 +1,11 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import { LocalizedLanguage, LocalizedRoutePipe } from 'ngx-i18n-routes';
+import { LocalizedRoutePipe } from 'ngx-i18n-routes';
 
 import { APP_PATHS } from '../../app.paths';
 import { LocalizedRouteAnnouncer } from '../a11y/localized-route-announcer';
+import { routing, SupportedLanguage } from '../i18n/localized-routing';
 
 /**
  * The single application shell: a header with the localized feature nav and the
@@ -220,12 +221,14 @@ import { LocalizedRouteAnnouncer } from '../a11y/localized-route-announcer';
   `,
 })
 export class AppLayout {
-  protected readonly language = inject(LocalizedLanguage);
+  // Typed with the app's languages: `current()` is `'en' | 'de'`, and
+  // `set('fr')` would not compile.
+  protected readonly language = routing.injectLanguage();
   protected readonly announcer = inject(LocalizedRouteAnnouncer);
   protected readonly paths = APP_PATHS;
 
   /** Full language names, in their own language, for the switch's a11y labels. */
-  protected readonly langNames: Record<string, string> = {
+  protected readonly langNames: Record<SupportedLanguage, string> = {
     en: 'English',
     de: 'Deutsch',
   };
@@ -238,7 +241,7 @@ export class AppLayout {
     { path: APP_PATHS.FEATURE.AUDIT, labelKey: 'nav.audit' },
   ];
 
-  onLanguageChange(language: string): void {
+  onLanguageChange(language: SupportedLanguage): void {
     this.language.set(language);
   }
 }

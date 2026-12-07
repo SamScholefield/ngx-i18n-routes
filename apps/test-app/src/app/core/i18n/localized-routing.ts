@@ -4,7 +4,8 @@
  * The app's entire localized-routing config. The library does the rest:
  *   - `routing.route(token, …)` in route files (token named once),
  *   - `routing.provide(activator)` in app.config.ts,
- *   - `inject(LocalizedLanguage)` anywhere for the active language.
+ *   - `routing.injectLanguage()` anywhere for the active language, typed with
+ *     the languages below.
  *
  * `defaultLanguage` defaults to the first supported language; persistence
  * (localStorage) and `<html lang>` sync are on by default.

@@ -80,6 +80,16 @@ export interface LocalizedRouting<
    * {@link LanguageActivator} bridging your i18n library.
    */
   provide(activatorFactory: () => LanguageActivator<TLanguage>): EnvironmentProviders;
+  /**
+   * Injects the active-language store, typed with the configured languages:
+   * `current()` is the language union and `set('fr')` does not compile when
+   * `'fr'` is not one of `supportedLanguages`. Call it where `inject()` is
+   * allowed (a field initializer, a constructor, a provider factory).
+   *
+   * It is the same instance `inject(LocalizedLanguage)` returns; only the type
+   * is narrower.
+   */
+  injectLanguage(): LocalizedLanguage<TLanguage>;
 }
 
 /**
@@ -141,5 +151,9 @@ export function createLocalizedRouting<
     ]);
   }
 
-  return { config, route, provide };
+  function injectLanguage(): LocalizedLanguage<TLanguage> {
+    return inject<LocalizedLanguage<TLanguage>>(LocalizedLanguage);
+  }
+
+  return { config, route, provide, injectLanguage };
 }

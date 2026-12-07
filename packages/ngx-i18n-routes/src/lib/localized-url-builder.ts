@@ -6,11 +6,12 @@
  * It walks the activated route snapshot from the root down the primary outlet,
  * re-translating every level that carries an `i18nToken` and passing every
  * other level (dynamic parameters, untranslated segments) through verbatim.
- * Query parameters and the fragment are preserved exactly.
+ * Matrix parameters stay on the segment they were written on, and the query
+ * parameters and the fragment are preserved exactly.
  * ---------------------------------------------------------------------------
  */
 
-import { ActivatedRouteSnapshot, Router, UrlTree } from '@angular/router';
+import { ActivatedRouteSnapshot, Router, UrlSegment, UrlTree } from '@angular/router';
 
 import { RouteSegmentDictionary } from './localized-routing-config';
 import { translateSegment } from './route-segment-dictionary';
@@ -41,12 +42,33 @@ function readTokenForLevel(snapshot: ActivatedRouteSnapshot): string | undefined
 }
 
 /**
+ * One entry of the command list handed to `router.createUrlTree`: a path
+ * segment, or an object holding the matrix parameters of the segment before it.
+ */
+type UrlCommand = string | Record<string, string>;
+
+/**
+ * Appends one segment to the command list, followed by its matrix parameters
+ * (`;key=value`) when it has any, so they survive the rebuild.
+ *
+ * @param commands - The command list being built.
+ * @param path - The path to write for this segment (possibly re-spelled).
+ * @param source - The segment as it appears in the active URL.
+ */
+function pushSegment(commands: UrlCommand[], path: string, source: UrlSegment): void {
+  commands.push(path);
+  if (Object.keys(source.parameters).length > 0) {
+    commands.push({ ...source.parameters });
+  }
+}
+
+/**
  * Builds a `UrlTree` for the current location, re-spelled in `targetLanguage`.
  *
  * Translatable levels (those tagged with an `i18nToken`) are replaced with the
  * target-language spelling; all other segments — including dynamic parameter
- * values such as a user id — are copied unchanged. The existing query
- * parameters and fragment are carried over so nothing is lost.
+ * values such as a user id — are copied unchanged. Matrix parameters, the
+ * query parameters and the fragment are carried over so nothing is lost.
  *
  * @param router - The application router (provides the activated snapshot and
  *                 a `createUrlTree` factory).
@@ -66,7 +88,7 @@ export function buildLocalizedUrlTree(
   targetLanguage: string,
   dictionary: RouteSegmentDictionary,
 ): UrlTree {
-  const pathSegments: string[] = [];
+  const commands: UrlCommand[] = [];
 
   // Walk down the primary-outlet chain of the activated route snapshot.
   let currentNode: ActivatedRouteSnapshot | null = router.routerState.snapshot.root;
@@ -78,11 +100,15 @@ export function buildLocalizedUrlTree(
     if (segmentsAtThisLevel.length > 0) {
       if (token !== undefined) {
         // Translatable level: replace its (single) segment with the spelling.
-        pathSegments.push(translateSegment(token, targetLanguage, dictionary));
+        pushSegment(
+          commands,
+          translateSegment(token, targetLanguage, dictionary),
+          segmentsAtThisLevel[0],
+        );
       } else {
         // Non-translatable level (parameter or plain segment): copy verbatim.
         for (const segment of segmentsAtThisLevel) {
-          pathSegments.push(segment.path);
+          pushSegment(commands, segment.path, segment);
         }
       }
     }
@@ -93,7 +119,7 @@ export function buildLocalizedUrlTree(
   // Preserve the current query parameters and fragment.
   const currentTree = router.parseUrl(router.url);
 
-  return router.createUrlTree(['/', ...pathSegments], {
+  return router.createUrlTree(['/', ...commands], {
     queryParams: currentTree.queryParams,
     fragment: currentTree.fragment ?? undefined,
   });

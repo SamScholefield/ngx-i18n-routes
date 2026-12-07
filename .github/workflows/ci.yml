@@ -35,8 +35,14 @@ jobs:
       - name: Lint
         run: npx nx run-many -t lint
 
-      - name: Unit tests
-        run: npx nx run-many -t test
+      # The library's tests run with coverage and fail below the thresholds set in
+      # its project.json. The demo app has no such configuration and runs as usual.
+      - name: Unit tests with coverage
+        run: npx nx run-many -t test -c coverage
+
+      - name: Report coverage
+        if: ${{ !cancelled() }}
+        run: node tools/coverage-summary.mjs >> "$GITHUB_STEP_SUMMARY"
 
       # Building the demo app is the install check: it packs the library and installs
       # the tarball into node_modules before compiling against it.
@@ -47,3 +53,79 @@ jobs:
       # the built type definitions differ from the committed API report.
       - name: Check the public API
         run: npx nx run ngx-i18n-routes:api-report
+
+  # What only a browser can show: what is on the screen first, that a language
+  # switch rewrites the address without a reload, and what Back and Forward do.
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NX_DAEMON: 'false'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+
+      # Builds the library, installs its tarball, builds the demo app for production
+      # and runs the tests against that build.
+      - name: Browser tests of the demo app
+        run: npx nx e2e test-app
+
+      - name: Keep the traces of failed tests
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: dist/.playwright/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Proves the range in the package's peer dependencies at both of its ends: each
+  # leg installs that Angular version in a throwaway workspace, installs the packed
+  # library there, builds and tests a consumer app against it, and runs the library's
+  # own unit tests on that version. See tools/compat/check.mjs.
+  compat:
+    name: Angular ${{ matrix.angular }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version the package accepts, and the newest release of the
+        # newest major it accepts.
+        angular: ['21.1.0', '22']
+    env:
+      NX_DAEMON: 'false'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the library
+        run: npx nx build ngx-i18n-routes
+
+      # The check installs without a lockfile. npm before 11.6, which includes the
+      # npm 10 that Node 22 ships, crashes while resolving vitest 4.1 that way. Node 24
+      # ships a newer npm, and both Angular versions support it.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Check the package on Angular ${{ matrix.angular }}
+        run: node tools/compat/check.mjs ${{ matrix.angular }}

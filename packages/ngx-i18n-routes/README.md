@@ -94,12 +94,21 @@ npm install ngx-i18n-routes
 ```
 
 **Peer dependencies** (already in any Angular app — nothing new is pulled in): `@angular/common`,
-`@angular/core`, `@angular/router` (`^21`), and `rxjs` (`^7.8`). **No i18n library is added** as a
-dependency.
+`@angular/core`, `@angular/router` (`>=21.1.0 <23.0.0`), and `rxjs` (`^7.8`). **No i18n library is
+added** as a dependency.
+
+**Compatibility**
+
+| ngx-i18n-routes | Angular      | Tested on every change         |
+| --------------- | ------------ | ------------------------------ |
+| 1.x             | 21.1 to 22.x | 21.1.0, 21.2 and the newest 22 |
+
+TypeScript and Node are whatever your Angular version asks for; the package adds no requirement of
+its own. Angular 23 is not in the range until it has been tested: npm will say so when you install.
 
 **Requirements**
 
-- Angular 21+ with standalone bootstrap (`provideRouter`).
+- Angular 21.1 or newer, with standalone bootstrap (`provideRouter`).
 - **`withComponentInputBinding()` enabled** — so `:id` params reach component inputs.
 - A runtime i18n library configured for the *text* (ngx-translate, Transloco, or your own). The
   package handles the *URLs*; your i18n library handles the words.
@@ -579,6 +588,22 @@ routing.provide(() => {
   translate.addLangs(['en', 'de']);
   return (language) => translate.use(language);
 });
+```
+
+**If your texts are loaded over the network, hold the first paint until they are here.** The package
+has the language itself in place before the first paint: the address, the links and `<html lang>` are
+right from the start. The texts are your i18n library's, and a page drawn before they arrive is
+empty, or in your fallback language when that file is the faster one. An app initializer that waits
+for the starting language closes the gap:
+
+```ts
+// ngx-translate
+provideAppInitializer(() => {
+  const translate = inject(TranslateService);
+  const startingLanguage = routing.injectLanguage().current();
+  // A failed download must not keep the app from starting.
+  return firstValueFrom(translate.use(startingLanguage)).catch(() => undefined);
+}),
 ```
 
 ### Server-side rendering (SSR)

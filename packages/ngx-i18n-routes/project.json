@@ -37,6 +37,19 @@
       "executor": "@nx/angular:unit-test",
       "options": {
         "watch": false
+      },
+      "configurations": {
+        "coverage": {
+          "coverage": true,
+          "coverageExclude": ["**/src/testing/**"],
+          "coverageReporters": ["text", "html", "json-summary"],
+          "coverageThresholds": {
+            "statements": 95,
+            "branches": 90,
+            "functions": 95,
+            "lines": 95
+          }
+        }
       }
     },
     "lint": {

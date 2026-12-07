@@ -91,6 +91,19 @@
     },
     "lint": {
       "executor": "@nx/eslint:lint"
+    },
+    "e2e": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "commands": [
+          "tsc --noEmit -p apps/test-app/tsconfig.e2e.json",
+          "playwright test -c apps/test-app/playwright.config.ts"
+        ],
+        "parallel": false,
+        "cwd": "{workspaceRoot}"
+      },
+      "cache": false
     }
   }
 }

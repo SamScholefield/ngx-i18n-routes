@@ -17,7 +17,7 @@
  * ---------------------------------------------------------------------------
  */
 
-import { isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser, Location } from '@angular/common';
 import {
   EnvironmentProviders,
   inject,
@@ -27,6 +27,7 @@ import {
 } from '@angular/core';
 import { Route } from '@angular/router';
 
+import { assertUsableRoutingConfig, findRoutingConfigWarnings } from './config-validation';
 import { detectLanguageFromUrl } from './language-detection';
 import { LANGUAGE_ACTIVATOR, LanguageActivator } from './language-activator';
 import { LocalizedLanguage } from './localized-language';
@@ -90,6 +91,10 @@ export interface LocalizedRouting<
  * @typeParam TLanguage - the supported-language union (inferred).
  * @typeParam TDictionary - the dictionary literal type (inferred), which gives
  *   {@link LocalizedRouting.route} its type-safe token names.
+ * @throws Error when `supportedLanguages` is empty or `defaultLanguage` is not
+ *   one of them. Other likely mistakes (a token with a missing, empty or
+ *   multi-segment spelling, an empty persistence key) are logged as warnings in
+ *   development builds.
  */
 export function createLocalizedRouting<
   TLanguage extends string,
@@ -103,6 +108,15 @@ export function createLocalizedRouting<
     syncDocumentLang: setup.syncDocumentLang ?? true,
     languageChangeStrategy: setup.languageChangeStrategy ?? 'replace',
   };
+
+  // Report mistakes here, where the config is written, rather than later as a
+  // URL that does not match. The warnings are stripped from production builds.
+  assertUsableRoutingConfig(config);
+  if (typeof ngDevMode === 'undefined' || ngDevMode) {
+    for (const warning of findRoutingConfigWarnings(config)) {
+      console.warn(warning);
+    }
+  }
 
   // The matcher runs outside DI (at route-eval time), so it takes the
   // dictionary explicitly. Captured here once, in the closure.
@@ -128,7 +142,10 @@ export function createLocalizedRouting<
         const runningInBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
         // Detect the entry URL's language (server falls back to the default).
-        const entryPath = runningInBrowser ? window.location.pathname : '/';
+        // Read it through Angular's Location, not `window.location`: that is
+        // the path as the router sees it, with the base href removed and, under
+        // hash routing, taken from the hash.
+        const entryPath = runningInBrowser ? inject(Location).path() : '/';
         const initial = detectLanguageFromUrl(entryPath, config);
 
         // Seed (persisted wins over URL) + activate before first paint, then

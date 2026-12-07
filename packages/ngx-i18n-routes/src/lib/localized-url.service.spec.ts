@@ -1,68 +1,426 @@
 import { Location } from '@angular/common';
+import { MOCK_PLATFORM_LOCATION_CONFIG } from '@angular/common/testing';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
-import { Subject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
-
-import { LocalizedLanguage } from './localized-language';
 import {
-  LanguageChangeStrategy,
-  LOCALIZED_ROUTING_CONFIG,
-  LocalizedRoutingConfig,
-} from './localized-routing-config';
-import { LocalizedUrlService } from './localized-url.service';
+  NavigationEnd,
+  NavigationStart,
+  provideRouter,
+  Router,
+  Routes,
+  withHashLocation,
+} from '@angular/router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createLocalizedRouting } from './create-localized-routing';
+import { LocalizedLanguage } from './localized-language';
+import { LanguageChangeStrategy, RouteSegmentDictionary } from './localized-routing-config';
 
 type L = 'en' | 'de';
 
-// Minimal Router stub: enough for buildLocalizedUrlTree + the two strategy paths.
-function fakeRouter() {
-  return {
-    events: new Subject<unknown>(),
-    routerState: { snapshot: { root: { url: [], firstChild: null } } },
-    url: '/users',
-    parseUrl: () => ({ queryParams: {}, fragment: null }),
-    createUrlTree: () => ({ tree: true }),
-    serializeUrl: () => '/benutzer',
-    navigateByUrl: vi.fn(),
-  };
+const STORAGE_KEY = 'ngx-i18n-routes:lang';
+
+const dictionary = {
+  users: { en: 'users', de: 'benutzer' },
+  all: { en: 'all', de: 'alle' },
+  detail: { en: 'detail', de: 'details' },
+} satisfies RouteSegmentDictionary<L>;
+
+@Component({ template: '' })
+class Page {}
+
+interface BootOptions {
+  /** The URL in the address bar when the app starts, exactly as the browser shows it. */
+  readonly startUrl: string;
+  readonly strategy?: LanguageChangeStrategy;
+  /** Use `HashLocationStrategy` (`/#/users/all`). */
+  readonly hashRouting?: boolean;
+  /** The value of `<base href>`, when the app is not served from `/`. */
+  readonly baseHref?: string;
+  /** A language choice left in storage by an earlier visit. */
+  readonly stored?: L;
+  /** Routes of the app's own, placed ahead of the localized ones. */
+  readonly routesFirst?: Routes;
 }
 
-function setup(strategy: LanguageChangeStrategy) {
-  const router = fakeRouter();
-  const location = { replaceState: vi.fn() };
-  const changes = new Subject<string>();
-  const config: LocalizedRoutingConfig<L> = {
+/** Resolves once the router has no navigation in flight. */
+async function settled(router: Router): Promise<void> {
+  do {
+    await new Promise((resolve) => setTimeout(resolve));
+  } while (router.currentNavigation() !== null);
+}
+
+/**
+ * Starts a real router on Angular's in-memory platform location, wired the way
+ * a consumer wires it (`routing.route` + `routing.provide`), and waits for the
+ * initial navigation.
+ */
+async function boot(options: BootOptions) {
+  const routing = createLocalizedRouting({
     supportedLanguages: ['en', 'de'],
-    defaultLanguage: 'en',
-    dictionary: { users: { en: 'users', de: 'benutzer' } },
-    languageChangeStrategy: strategy,
-  };
+    dictionary,
+    languageChangeStrategy: options.strategy,
+  });
+  if (options.stored !== undefined) {
+    localStorage.setItem(STORAGE_KEY, options.stored);
+  }
 
   TestBed.configureTestingModule({
     providers: [
-      { provide: Router, useValue: router },
-      { provide: Location, useValue: location },
-      { provide: LocalizedLanguage, useValue: { changes, current: () => 'de' } },
-      { provide: LOCALIZED_ROUTING_CONFIG, useValue: config },
+      provideRouter(
+        [
+          ...(options.routesFirst ?? []),
+          routing.route('users', {
+            children: [
+              routing.route('all', { component: Page }),
+              routing.route('detail', { children: [{ path: ':id', component: Page }] }),
+            ],
+          }),
+          { path: '', pathMatch: 'full', component: Page },
+        ],
+        ...(options.hashRouting ? [withHashLocation()] : []),
+      ),
+      routing.provide(() => () => undefined),
+      {
+        provide: MOCK_PLATFORM_LOCATION_CONFIG,
+        useValue: { startUrl: `http://_empty_${options.startUrl}`, appBaseHref: options.baseHref },
+      },
     ],
   });
 
-  TestBed.inject(LocalizedUrlService).startSynchronizingUrlWithLanguage();
-  return { router, location, changes };
+  const router = TestBed.inject(Router);
+  router.initialNavigation();
+  await settled(router);
+
+  return {
+    router,
+    location: TestBed.inject(Location),
+    language: TestBed.inject(LocalizedLanguage),
+  };
 }
 
-describe('LocalizedUrlService — languageChangeStrategy', () => {
-  it("'navigate' navigates to the re-spelled URL with replaceUrl, no replaceState", () => {
-    const { router, location, changes } = setup('navigate');
-    changes.next('de');
-    expect(router.navigateByUrl).toHaveBeenCalledWith(expect.anything(), { replaceUrl: true });
-    expect(location.replaceState).not.toHaveBeenCalled();
+describe('LocalizedUrlService', () => {
+  beforeEach(() => localStorage.clear());
+
+  describe('at startup', () => {
+    it('boots in the language the entry URL is written in', async () => {
+      const { language, location } = await boot({ startUrl: '/benutzer/alle' });
+
+      expect(language.current()).toBe('de');
+      expect(location.path()).toBe('/benutzer/alle');
+    });
+
+    it('boots in the language of the entry URL under hash routing', async () => {
+      const { language, location } = await boot({
+        startUrl: '/#/benutzer/alle',
+        hashRouting: true,
+      });
+
+      expect(language.current()).toBe('de');
+      expect(location.path()).toBe('/benutzer/alle');
+    });
+
+    it('boots in the language of the entry URL behind a base href', async () => {
+      const { language, location } = await boot({
+        startUrl: '/app/benutzer/alle',
+        baseHref: '/app/',
+      });
+
+      expect(language.current()).toBe('de');
+      expect(location.path()).toBe('/benutzer/alle');
+    });
+
+    it('re-spells a deep link when another language is stored', async () => {
+      const { language, location } = await boot({
+        startUrl: '/benutzer/alle?tab=a#top',
+        stored: 'en',
+      });
+
+      expect(language.current()).toBe('en');
+      expect(location.path(true)).toBe('/users/all?tab=a#top');
+    });
   });
 
-  it("'replace' rewrites the bar in place, without navigating", () => {
-    const { router, location, changes } = setup('replace');
-    changes.next('de');
-    expect(location.replaceState).toHaveBeenCalled();
-    expect(router.navigateByUrl).not.toHaveBeenCalled();
+  describe('after a navigation', () => {
+    it('re-spells a URL that is written in another language', async () => {
+      const { router, location } = await boot({ startUrl: '/benutzer/alle' });
+
+      await router.navigateByUrl('/users/detail/42');
+
+      expect(location.path()).toBe('/benutzer/details/42');
+    });
+
+    it.each<[string, BootOptions]>([
+      ['at the root', { startUrl: '/benutzer/alle' }],
+      ['behind a base href', { startUrl: '/app/benutzer/alle', baseHref: '/app/' }],
+      ['under hash routing', { startUrl: '/#/benutzer/alle', hashRouting: true }],
+    ])('leaves a URL that is already correct alone (%s)', async (_, options) => {
+      const { router, location } = await boot(options);
+      const replaceState = vi.spyOn(location, 'replaceState');
+
+      await router.navigateByUrl('/benutzer/details/42');
+
+      expect(location.path()).toBe('/benutzer/details/42');
+      expect(replaceState).not.toHaveBeenCalled();
+    });
+
+    it('re-spells the URL under hash routing', async () => {
+      const { router, location } = await boot({ startUrl: '/#/benutzer/alle', hashRouting: true });
+
+      await router.navigateByUrl('/users/detail/42');
+
+      expect(location.path()).toBe('/benutzer/details/42');
+    });
+
+    it('keeps a fragment that contains a question mark', async () => {
+      const { router, location } = await boot({ startUrl: '/benutzer/alle' });
+
+      await router.navigateByUrl('/users/all?tab=a#what?now');
+
+      expect(location.path(true)).toBe('/benutzer/alle?tab=a#what?now');
+    });
+
+    it('keeps the history state of the entry it re-spells', async () => {
+      const { router, location } = await boot({ startUrl: '/benutzer/alle' });
+
+      await router.navigateByUrl('/users/detail/42', { state: { from: 'list' } });
+
+      expect(location.path()).toBe('/benutzer/details/42');
+      expect(location.getState()).toMatchObject({ from: 'list', navigationId: 2 });
+    });
+  });
+
+  describe('on a language switch', () => {
+    it("'replace' rewrites the address bar in place, without a navigation", async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all?tab=a#top',
+        strategy: 'replace',
+      });
+      const navigations: NavigationStart[] = [];
+      router.events.subscribe((event) => {
+        if (event instanceof NavigationStart) {
+          navigations.push(event);
+        }
+      });
+      const stateBefore = location.getState();
+
+      language.set('de');
+      await settled(router);
+
+      expect(location.path(true)).toBe('/benutzer/alle?tab=a#top');
+      expect(location.getState()).toEqual(stateBefore);
+      expect(navigations).toEqual([]);
+    });
+
+    it("'navigate' navigates to the re-spelled URL, replacing the history entry", async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all?tab=a#top',
+        strategy: 'navigate',
+      });
+      const navigateByUrl = vi.spyOn(router, 'navigateByUrl');
+
+      language.set('de');
+      await settled(router);
+
+      expect(router.url).toBe('/benutzer/alle?tab=a#top');
+      expect(location.path(true)).toBe('/benutzer/alle?tab=a#top');
+      expect(navigateByUrl).toHaveBeenCalledWith(expect.anything(), { replaceUrl: true });
+    });
+  });
+
+  describe("under 'navigate', the router and the address bar agree", () => {
+    it('after a navigation written with canonical tokens while another language is active', async () => {
+      const { router, location } = await boot({ startUrl: '/benutzer/alle', strategy: 'navigate' });
+
+      await router.navigateByUrl('/users/detail/42?tab=a#top');
+      await settled(router);
+
+      expect(location.path(true)).toBe('/benutzer/details/42?tab=a#top');
+      expect(router.url).toBe('/benutzer/details/42?tab=a#top');
+    });
+
+    it('after a deep link in one language while another language is stored', async () => {
+      const { router, location } = await boot({
+        startUrl: '/benutzer/alle',
+        stored: 'en',
+        strategy: 'navigate',
+      });
+
+      expect(location.path()).toBe('/users/all');
+      expect(router.url).toBe('/users/all');
+    });
+
+    it('after Back into a history entry that is in another language', async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+      });
+      await router.navigateByUrl('/users/detail/42');
+      language.set('de'); // the detail entry becomes /benutzer/details/42
+      await settled(router);
+
+      location.back(); // the first entry was written as /users/all
+      await settled(router);
+
+      expect(location.path()).toBe('/benutzer/alle');
+      expect(router.url).toBe('/benutzer/alle');
+
+      location.forward(); // re-spelling replaced the entry, so Forward still works
+      await settled(router);
+
+      expect(location.path()).toBe('/benutzer/details/42');
+      expect(router.url).toBe('/benutzer/details/42');
+    });
+
+    it('without adding a history entry for the re-spelling', async () => {
+      const { router, location } = await boot({ startUrl: '/benutzer/alle', strategy: 'navigate' });
+      await router.navigateByUrl('/users/detail/42');
+      await settled(router);
+
+      location.back();
+      await settled(router);
+
+      expect(location.path()).toBe('/benutzer/alle');
+    });
+
+    it('after two quick switches, in the language chosen last', async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+      });
+
+      language.set('de');
+      language.set('en'); // before the first re-spelling has landed
+      await settled(router);
+
+      expect(location.path()).toBe('/users/all');
+      expect(router.url).toBe('/users/all');
+    });
+
+    it('after a switch made while a navigation is under way, which still lands', async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+      });
+
+      const navigation = router.navigateByUrl('/users/detail/42');
+      language.set('de'); // before that navigation has landed
+
+      expect(await navigation).toBe(true);
+      await settled(router);
+      expect(location.path()).toBe('/benutzer/details/42');
+      expect(router.url).toBe('/benutzer/details/42');
+    });
+
+    it("after a switch made from the app's own NavigationEnd handler", async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+      });
+      // Subscribed after the library, so the library has already handled the event.
+      router.events.subscribe((event) => {
+        if (event instanceof NavigationEnd && event.url === '/users/detail/42') {
+          language.set('de');
+        }
+      });
+
+      await router.navigateByUrl('/users/detail/42');
+      await settled(router);
+
+      expect(location.path()).toBe('/benutzer/details/42');
+      expect(router.url).toBe('/benutzer/details/42');
+    });
+
+    it('after a switch made during a navigation that a guard then rejects', async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+        routesFirst: [{ path: 'private', canActivate: [() => false], component: Page }],
+      });
+
+      const navigation = router.navigateByUrl('/private');
+      language.set('de'); // before the guard has answered
+
+      expect(await navigation).toBe(false);
+      await settled(router);
+      // The visitor stays where they were, and that page is re-spelled.
+      expect(location.path()).toBe('/benutzer/alle');
+      expect(router.url).toBe('/benutzer/alle');
+    });
+
+    it('after a switch made during a navigation that then fails', async () => {
+      const failing = () => {
+        throw new Error('resolver failed');
+      };
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+        routesFirst: [{ path: 'broken', resolve: { data: failing }, component: Page }],
+      });
+
+      const navigation = router.navigateByUrl('/broken');
+      language.set('de'); // before the resolver has run
+
+      await expect(navigation).rejects.toThrow('resolver failed');
+      await settled(router);
+      expect(location.path()).toBe('/benutzer/alle');
+      expect(router.url).toBe('/benutzer/alle');
+    });
+
+    it('and settle, even when the app redirects the re-spelled URL straight back', async () => {
+      const { router, location } = await boot({
+        startUrl: '/',
+        stored: 'de',
+        strategy: 'navigate',
+        routesFirst: [{ path: 'benutzer/alle', redirectTo: '/users/all' }],
+      });
+      let navigationsEnded = 0;
+      router.events.subscribe((event) => {
+        if (event instanceof NavigationEnd) {
+          navigationsEnded++;
+        }
+      });
+
+      await router.navigateByUrl('/users/all');
+      // Long enough for a runaway loop to show, without waiting on it forever.
+      for (let turn = 0; turn < 25; turn++) {
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+
+      expect(navigationsEnded).toBe(2); // the navigation itself, and one attempt to re-spell it
+      expect(router.url).toBe('/users/all');
+      expect(location.path()).toBe('/users/all');
+    });
+
+    it('and settle, even when a guard rejects the re-spelled URL', async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+        // The app refuses the German spelling of this page.
+        routesFirst: [
+          {
+            path: 'benutzer',
+            canActivate: [() => false],
+            children: [{ path: '**', component: Page }],
+          },
+        ],
+      });
+      let navigationsStarted = 0;
+      router.events.subscribe((event) => {
+        if (event instanceof NavigationStart) {
+          navigationsStarted++;
+        }
+      });
+
+      language.set('de');
+      // Long enough for a runaway loop to show, without waiting on it forever.
+      for (let turn = 0; turn < 25; turn++) {
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+
+      expect(navigationsStarted).toBe(1); // one attempt to re-spell, not repeated
+      expect(router.url).toBe('/users/all');
+      expect(location.path()).toBe('/users/all');
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LANGUAGE_ACTIVATOR } from './language-activator';
 import { LocalizedLanguage } from './localized-language';
@@ -12,6 +12,12 @@ const baseConfig: LocalizedRoutingConfig<L> = {
   defaultLanguage: 'en',
   dictionary: { users: { en: 'users', de: 'benutzer' } },
   persistence: false,
+};
+
+const STORAGE_KEY = 'ngx-i18n-routes:lang';
+const persistedConfig: LocalizedRoutingConfig<L> = {
+  ...baseConfig,
+  persistence: { key: STORAGE_KEY },
 };
 
 function setup(config: LocalizedRoutingConfig<L> = baseConfig, activator = vi.fn()) {
@@ -65,13 +71,91 @@ describe('LocalizedLanguage', () => {
     expect(emitted).toEqual([]); // boot is not a user-driven change
   });
 
-  it('seed(): a persisted choice wins over the URL', () => {
-    localStorage.setItem('ngx-i18n-routes:lang', 'de');
-    const { store } = setup({ ...baseConfig, persistence: { key: 'ngx-i18n-routes:lang' } });
+  describe('remembering the choice', () => {
+    it('seed(): a stored choice wins over the URL', () => {
+      localStorage.setItem(STORAGE_KEY, 'de');
+      const { store } = setup(persistedConfig);
 
-    store.seed('en'); // URL says 'en', storage says 'de'
+      store.seed('en'); // URL says 'en', storage says 'de'
 
-    expect(store.current()).toBe('de');
+      expect(store.current()).toBe('de');
+    });
+
+    it('seed(): a first visit stores nothing, the visitor has not chosen yet', () => {
+      const { store } = setup(persistedConfig);
+
+      store.seed('de'); // language detected from the entry URL
+
+      expect(store.current()).toBe('de');
+      expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    });
+
+    it('set() stores the chosen language', () => {
+      const { store } = setup(persistedConfig);
+
+      store.set('de');
+
+      expect(localStorage.getItem(STORAGE_KEY)).toBe('de');
+    });
+
+    it('set() stores the active language too, without activating or emitting again', () => {
+      const { store, activator } = setup(persistedConfig);
+      store.seed('de'); // arrived on a German link; nothing stored yet
+      activator.mockClear();
+      const emitted: string[] = [];
+      store.changes.subscribe((l) => emitted.push(l));
+
+      store.set('de'); // the visitor confirms German in the language picker
+
+      expect(localStorage.getItem(STORAGE_KEY)).toBe('de');
+      expect(activator).not.toHaveBeenCalled();
+      expect(emitted).toEqual([]);
+    });
+
+    it('stores nothing when persistence is disabled', () => {
+      const { store } = setup(); // persistence: false
+
+      store.set('de');
+
+      expect(localStorage.length).toBe(0);
+    });
+  });
+
+  describe('with a storage that throws', () => {
+    const denied = () => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('starts in the default language when the stored choice cannot be read', () => {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(denied);
+
+      expect(setup(persistedConfig).store.current()).toBe('en');
+    });
+
+    it('seed() still applies and activates the URL language when reading throws', () => {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(denied);
+      const { store, activator } = setup(persistedConfig);
+
+      store.seed('de');
+
+      expect(store.current()).toBe('de');
+      expect(activator).toHaveBeenCalledWith('de');
+    });
+
+    it('set() still switches, activates and emits when writing throws', () => {
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied);
+      const { store, activator } = setup(persistedConfig);
+      const emitted: string[] = [];
+      store.changes.subscribe((l) => emitted.push(l));
+
+      expect(() => store.set('de')).not.toThrow();
+
+      expect(store.current()).toBe('de');
+      expect(activator).toHaveBeenCalledWith('de');
+      expect(emitted).toEqual(['de']);
+    });
   });
 
   describe('<html lang> sync', () => {

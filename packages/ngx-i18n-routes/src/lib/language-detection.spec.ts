@@ -39,6 +39,10 @@ describe('detectLanguageFromUrl', () => {
     expect(detectLanguageFromUrl('/benutzer?tab=users#users', config)).toBe('de');
   });
 
+  it('ignores matrix parameters on a segment', () => {
+    expect(detectLanguageFromUrl('/benutzer;sort=name/123', config)).toBe('de');
+  });
+
   it('honours an explicit fallback override', () => {
     expect(detectLanguageFromUrl('/', config, 'de')).toBe('de');
   });

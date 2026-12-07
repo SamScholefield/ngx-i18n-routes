@@ -27,8 +27,10 @@ A consumer declares, per path level, how a route segment is spelled in each lang
 - **Dynamic params pass straight through.** Localized matchers sit only on word segments; ids and
   slugs on their own `:id` level are copied verbatim (`42` stays `42`) and still bind to component
   inputs.
-- **Remembers the choice.** The active language is persisted to `localStorage` by default; a stored
-  choice wins over the URL on the next visit. Fully configurable (custom key, or off).
+- **Remembers the choice.** When the visitor switches language (a call to `set()`), the choice is
+  stored in `localStorage`, and a stored choice wins over the URL on the next visit. Just opening a
+  link in some language stores nothing, so a first visit never pins the language. Fully configurable
+  (custom key, or off), and a storage that is blocked or full is tolerated.
 - **Accessibility, handled.** `<html lang>` is kept in sync with the active language automatically, so
   assistive tech pronounces translated content correctly — one of the most commonly missed i18n a11y
   details, done for you. (The demo app also shows the recommended companions: deriving "active nav"
@@ -41,6 +43,9 @@ A consumer declares, per path level, how a route segment is spelled in each lang
   URL rebuild each; there are no timers, watchers, or polling. Under zoneless the link pipe only runs
   when a view is actually checked. The shipped bundle is ~11 kB gzipped, tree-shaken further by what
   you import.
+- **Any location strategy.** The URL is read and written through Angular's `Location`, so hash
+  routing (`withHashLocation()`) and an app served from a sub-path (`<base href="/app/">`) behave the
+  same as an app at the root.
 - **SSR-safe.** Every browser-only API (`localStorage`, `window`, `replaceState`, `<html lang>`) is
   guarded by `isPlatformBrowser`, so it renders on the server without crashing (see
   [SSR](#server-side-rendering-ssr) for rendering the right language server-side).
@@ -202,28 +207,52 @@ your i18n library all follow.
 | `supportedLanguages` | ✅ | — | Every language the app can render routes in. Drives detection and the switcher. |
 | `dictionary` | ✅ | — | Token → per-language spelling, one token per path level. Params are never listed (they pass through). |
 | `defaultLanguage` | — | `supportedLanguages[0]` | Used when no language can be detected from the entry URL. |
-| `persistence` | — | `{ key: 'ngx-i18n-routes:lang' }` | Where the active language is remembered in `localStorage`. Pass `{ key: '…' }` to customise, or `false` to disable. A stored choice wins over the URL. |
+| `persistence` | — | `{ key: 'ngx-i18n-routes:lang' }` | Where the visitor's choice is remembered in `localStorage`. Pass `{ key: '…' }` to customise, or `false` to disable. Only `set()` writes it; the language detected from the entry URL is never stored. A stored choice wins over the URL. |
 | `syncDocumentLang` | — | `true` | Keep `<html lang>` in step with the active language. Set `false` to manage it yourself. |
 | `languageChangeStrategy` | — | `'replace'` | How a switch is applied to the URL. `'replace'` rewrites the bar in place (cosmetic, fastest). `'navigate'` re-navigates so the router state stays consistent — see below. |
 
 It returns a bundle: `routing.config` (the resolved config), `routing.route(token, route?)`, and
 `routing.provide(activatorFactory)`.
 
+The config is checked as soon as `createLocalizedRouting` runs, so a mistake is reported at the line
+that made it:
+
+- it **throws** when `supportedLanguages` is empty, or when `defaultLanguage` is not one of them;
+- in development builds it **warns** in the console when a token has no spelling for a supported
+  language, when a spelling is empty or contains `/`, `?`, `#` or `;` (a spelling is exactly one URL
+  segment), and when the persistence key is empty. Each message names the token and the language.
+
 #### `languageChangeStrategy`: `'replace'` vs `'navigate'`
 
-Switching language re-spells the current URL. How that's applied changes what the **router** sees:
+The library re-spells the URL at two moments: when the language is switched, and after any navigation
+that lands on a URL written in another language. The second happens with a deep link in one language
+while another is stored, with Back or Forward into an older history entry, and with a programmatic
+`router.navigate(['/users'])` that uses canonical tokens. The strategy decides how the re-spelling is
+applied, and with it what the **router** sees:
 
 - **`'replace'` (default).** The address bar is rewritten in place via `Location.replaceState` — no
-  navigation, nothing re-runs, history preserved. It's the cheapest option, but because no navigation
-  occurs, **`Router.url`, `ActivatedRoute` (`url`/`params`/`data`), `routerLinkActive`, guards,
-  resolvers, and route `title` do not update on a switch** until the next real navigation. Drive any
-  language-reactive UI from `LocalizedLanguage` (its `current` signal / `changes`) rather than the
-  route.
-- **`'navigate'`.** The library navigates to the re-spelled URL with `replaceUrl: true`, so the router
-  re-runs: **`Router.url` / `ActivatedRoute.url` / `routerLinkActive` stay consistent**. Resolver
-  refetch and component rebuild still follow your `runGuardsAndResolvers` and `RouteReuseStrategy` —
-  since the spelling change isn't a *param* change, add `runGuardsAndResolvers: 'always'` on routes
-  whose resolvers should re-run per language. Note guards re-run on every switch.
+  navigation, nothing re-runs, history preserved. It's the cheapest option.
+  - **Guaranteed:** the address bar is always spelled in the active language.
+  - **Not guaranteed:** that the router agrees with the bar. Because no navigation occurs,
+    **`Router.url`, `ActivatedRoute` (`url`/`params`/`data`), `routerLinkActive`, guards, resolvers,
+    and route `title` keep the spelling of the last real navigation** until the next one. Drive any
+    language-reactive UI from `LocalizedLanguage` (its `current` signal / `changes`) rather than the
+    route.
+- **`'navigate'`.** Every re-spelling is a router navigation with `replaceUrl: true`; the library never
+  edits the address bar behind the router's back.
+  - **Guaranteed:** once navigation settles, **`Router.url` equals the address bar**, and
+    `ActivatedRoute.url` / `routerLinkActive` are consistent with it. No history entry is added.
+  - **The cost:** guards re-run on every switch, and a navigation that lands on another language's
+    spelling is followed by a second, replacing navigation. Build links with the `localizedRoute` pipe
+    and they are already spelled right, so that second navigation never happens for them.
+  - Resolver refetch and component rebuild still follow your `runGuardsAndResolvers` and
+    `RouteReuseStrategy` — since the spelling change isn't a *param* change, add
+    `runGuardsAndResolvers: 'always'` on routes whose resolvers should re-run per language.
+  - A switch made while another navigation is still under way does not interrupt it. The switch is
+    applied where that navigation lands, or to the page the visitor stays on if a guard rejects it or
+    it fails.
+  - The re-spelling is attempted once per navigation. If a redirect of your own sends the re-spelled
+    URL somewhere else, or a guard rejects it, the library leaves things there rather than try again.
 
 ### Writing the activator for your i18n library
 
@@ -313,7 +342,7 @@ The library-owned source of truth for the active language. Inject it anywhere.
 |---|---|---|
 | `current` | `Signal<string>` | The active language. Synchronous — reads never lag. |
 | `supported` | `readonly string[]` | Your configured languages. |
-| `set(language)` | `(language: string) => void` | Switch language: updates the signal synchronously (URLs/links re-spell immediately), persists, activates your i18n library, then emits on `changes`. Unknown values normalize to the default. |
+| `set(language)` | `(language: string) => void` | Switch language: updates the signal synchronously (URLs/links re-spell immediately), stores the choice, activates your i18n library, then emits on `changes`. Unknown values normalize to the default. Calling it with the active language still stores the choice, without re-activating or emitting. |
 | `changes` | `Observable<string>` | Emits on every user-driven `set()` (never on the boot-time seed). |
 
 ### `LocalizedRoutePipe` (`localizedRoute`)

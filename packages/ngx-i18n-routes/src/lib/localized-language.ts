@@ -16,6 +16,9 @@
  *   4. emits on `changes` (only for user-driven changes — never on boot seed).
  *
  * `set()` is the single entry point; route every language change through it.
+ * It is also the only writer of the stored choice: the boot-time `seed()` reads
+ * storage but never writes it, so a language that merely came from the entry
+ * URL is not remembered as if the visitor had chosen it.
  * ---------------------------------------------------------------------------
  */
 
@@ -66,14 +69,17 @@ export class LocalizedLanguage {
    * Switch the active language. The single entry point for language changes.
    * Updates the signal synchronously (lag-free URL/links), persists, activates
    * the consumer's i18n library, then emits on {@link changes}.
+   *
+   * Calling it with the language that is already active is still an explicit
+   * choice, so it is stored, but nothing is re-activated or emitted.
    */
   set(language: string): void {
     const normalized = normalizeLanguage(language, this.config);
+    this.persist(normalized);
     if (normalized === this._current()) {
       return;
     }
     this._current.set(normalized);
-    this.persist(normalized);
     this.activate(normalized);
     this._changes.next(normalized);
   }
@@ -81,41 +87,51 @@ export class LocalizedLanguage {
   /**
    * Seed the initial language at startup (called once by the app initializer
    * with the URL-detected language). A persisted choice wins over the URL, and
-   * the URL wins over the default. Deliberately does NOT emit on {@link changes}
-   * — boot is not a user change, and emitting would make the URL service rewrite
-   * the address bar before the first navigation completes.
+   * the URL wins over the default. Nothing is stored here: only {@link set}
+   * records a choice. Deliberately does NOT emit on {@link changes} — boot is
+   * not a user change, and emitting would make the URL service rewrite the
+   * address bar before the first navigation completes.
    */
   seed(initialFromUrl: string): void {
     const resolved = normalizeLanguage(this.readStored() ?? initialFromUrl, this.config);
     if (resolved !== this._current()) {
       this._current.set(resolved);
     }
-    this.persist(resolved);
     this.activate(resolved);
   }
 
+  /**
+   * The stored language, or `null` when nothing usable is stored. Storage can
+   * be missing, blocked by policy or throw on access; all of those read as
+   * "nothing stored".
+   */
   private readStored(): string | null {
     if (!this.runningInBrowser || this.storageKey === null) {
       return null;
     }
-    const value = this.storage?.getItem(this.storageKey) ?? null;
+    let value: string | null;
+    try {
+      value = this.document.defaultView?.localStorage?.getItem(this.storageKey) ?? null;
+    } catch {
+      return null;
+    }
     const supported = this.config.supportedLanguages as readonly string[];
     return value !== null && supported.includes(value) ? value : null;
   }
 
+  /**
+   * Stores the language. A storage that is full, blocked or missing must never
+   * break a language switch, so a failed write is dropped: the choice then
+   * simply lasts for this page load only.
+   */
   private persist(language: string): void {
     if (!this.runningInBrowser || this.storageKey === null) {
       return;
     }
-    this.storage?.setItem(this.storageKey, language);
-  }
-
-  private get storage(): Storage | null {
     try {
-      return this.document.defaultView?.localStorage ?? null;
+      this.document.defaultView?.localStorage?.setItem(this.storageKey, language);
     } catch {
-      // Access can throw (e.g. privacy mode) — degrade to no persistence.
-      return null;
+      // Not stored; nothing else to do.
     }
   }
 }

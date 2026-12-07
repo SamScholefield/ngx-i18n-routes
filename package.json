@@ -1,6 +1,7 @@
 {
   "name": "ngx-i18n-routes",
   "version": "0.0.0",
+  "license": "MIT",
   "scripts": {
     "start": "nx serve test-app",
     "build": "nx build test-app",

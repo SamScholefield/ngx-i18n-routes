@@ -71,13 +71,54 @@ describe('LocalizedLanguage', () => {
     expect(emitted).toEqual([]); // boot is not a user-driven change
   });
 
-  it('seed(): a persisted choice wins over the URL', () => {
-    localStorage.setItem('ngx-i18n-routes:lang', 'de');
-    const { store } = setup({ ...baseConfig, persistence: { key: 'ngx-i18n-routes:lang' } });
+  describe('remembering the choice', () => {
+    it('seed(): a stored choice wins over the URL', () => {
+      localStorage.setItem(STORAGE_KEY, 'de');
+      const { store } = setup(persistedConfig);
 
-    store.seed('en'); // URL says 'en', storage says 'de'
+      store.seed('en'); // URL says 'en', storage says 'de'
 
-    expect(store.current()).toBe('de');
+      expect(store.current()).toBe('de');
+    });
+
+    it('seed(): a first visit stores nothing, the visitor has not chosen yet', () => {
+      const { store } = setup(persistedConfig);
+
+      store.seed('de'); // language detected from the entry URL
+
+      expect(store.current()).toBe('de');
+      expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    });
+
+    it('set() stores the chosen language', () => {
+      const { store } = setup(persistedConfig);
+
+      store.set('de');
+
+      expect(localStorage.getItem(STORAGE_KEY)).toBe('de');
+    });
+
+    it('set() stores the active language too, without activating or emitting again', () => {
+      const { store, activator } = setup(persistedConfig);
+      store.seed('de'); // arrived on a German link; nothing stored yet
+      activator.mockClear();
+      const emitted: string[] = [];
+      store.changes.subscribe((l) => emitted.push(l));
+
+      store.set('de'); // the visitor confirms German in the language picker
+
+      expect(localStorage.getItem(STORAGE_KEY)).toBe('de');
+      expect(activator).not.toHaveBeenCalled();
+      expect(emitted).toEqual([]);
+    });
+
+    it('stores nothing when persistence is disabled', () => {
+      const { store } = setup(); // persistence: false
+
+      store.set('de');
+
+      expect(localStorage.length).toBe(0);
+    });
   });
 
   describe('with a storage that throws', () => {
@@ -100,15 +141,6 @@ describe('LocalizedLanguage', () => {
       store.seed('de');
 
       expect(store.current()).toBe('de');
-      expect(activator).toHaveBeenCalledWith('de');
-    });
-
-    it('seed() still activates the language when writing throws', () => {
-      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied);
-      const { store, activator } = setup(persistedConfig);
-
-      expect(() => store.seed('de')).not.toThrow();
-
       expect(activator).toHaveBeenCalledWith('de');
     });
 

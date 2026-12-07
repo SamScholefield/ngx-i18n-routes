@@ -27,8 +27,10 @@ A consumer declares, per path level, how a route segment is spelled in each lang
 - **Dynamic params pass straight through.** Localized matchers sit only on word segments; ids and
   slugs on their own `:id` level are copied verbatim (`42` stays `42`) and still bind to component
   inputs.
-- **Remembers the choice.** The active language is persisted to `localStorage` by default; a stored
-  choice wins over the URL on the next visit. Fully configurable (custom key, or off).
+- **Remembers the choice.** When the visitor switches language (a call to `set()`), the choice is
+  stored in `localStorage`, and a stored choice wins over the URL on the next visit. Just opening a
+  link in some language stores nothing, so a first visit never pins the language. Fully configurable
+  (custom key, or off), and a storage that is blocked or full is tolerated.
 - **Accessibility, handled.** `<html lang>` is kept in sync with the active language automatically, so
   assistive tech pronounces translated content correctly — one of the most commonly missed i18n a11y
   details, done for you. (The demo app also shows the recommended companions: deriving "active nav"
@@ -202,7 +204,7 @@ your i18n library all follow.
 | `supportedLanguages` | ✅ | — | Every language the app can render routes in. Drives detection and the switcher. |
 | `dictionary` | ✅ | — | Token → per-language spelling, one token per path level. Params are never listed (they pass through). |
 | `defaultLanguage` | — | `supportedLanguages[0]` | Used when no language can be detected from the entry URL. |
-| `persistence` | — | `{ key: 'ngx-i18n-routes:lang' }` | Where the active language is remembered in `localStorage`. Pass `{ key: '…' }` to customise, or `false` to disable. A stored choice wins over the URL. |
+| `persistence` | — | `{ key: 'ngx-i18n-routes:lang' }` | Where the visitor's choice is remembered in `localStorage`. Pass `{ key: '…' }` to customise, or `false` to disable. Only `set()` writes it; the language detected from the entry URL is never stored. A stored choice wins over the URL. |
 | `syncDocumentLang` | — | `true` | Keep `<html lang>` in step with the active language. Set `false` to manage it yourself. |
 | `languageChangeStrategy` | — | `'replace'` | How a switch is applied to the URL. `'replace'` rewrites the bar in place (cosmetic, fastest). `'navigate'` re-navigates so the router state stays consistent — see below. |
 
@@ -313,7 +315,7 @@ The library-owned source of truth for the active language. Inject it anywhere.
 |---|---|---|
 | `current` | `Signal<string>` | The active language. Synchronous — reads never lag. |
 | `supported` | `readonly string[]` | Your configured languages. |
-| `set(language)` | `(language: string) => void` | Switch language: updates the signal synchronously (URLs/links re-spell immediately), persists, activates your i18n library, then emits on `changes`. Unknown values normalize to the default. |
+| `set(language)` | `(language: string) => void` | Switch language: updates the signal synchronously (URLs/links re-spell immediately), stores the choice, activates your i18n library, then emits on `changes`. Unknown values normalize to the default. Calling it with the active language still stores the choice, without re-activating or emitting. |
 | `changes` | `Observable<string>` | Emits on every user-driven `set()` (never on the boot-time seed). |
 
 ### `LocalizedRoutePipe` (`localizedRoute`)

@@ -16,6 +16,9 @@
  *   4. emits on `changes` (only for user-driven changes — never on boot seed).
  *
  * `set()` is the single entry point; route every language change through it.
+ * It is also the only writer of the stored choice: the boot-time `seed()` reads
+ * storage but never writes it, so a language that merely came from the entry
+ * URL is not remembered as if the visitor had chosen it.
  * ---------------------------------------------------------------------------
  */
 
@@ -66,14 +69,17 @@ export class LocalizedLanguage {
    * Switch the active language. The single entry point for language changes.
    * Updates the signal synchronously (lag-free URL/links), persists, activates
    * the consumer's i18n library, then emits on {@link changes}.
+   *
+   * Calling it with the language that is already active is still an explicit
+   * choice, so it is stored, but nothing is re-activated or emitted.
    */
   set(language: string): void {
     const normalized = normalizeLanguage(language, this.config);
+    this.persist(normalized);
     if (normalized === this._current()) {
       return;
     }
     this._current.set(normalized);
-    this.persist(normalized);
     this.activate(normalized);
     this._changes.next(normalized);
   }
@@ -81,16 +87,16 @@ export class LocalizedLanguage {
   /**
    * Seed the initial language at startup (called once by the app initializer
    * with the URL-detected language). A persisted choice wins over the URL, and
-   * the URL wins over the default. Deliberately does NOT emit on {@link changes}
-   * — boot is not a user change, and emitting would make the URL service rewrite
-   * the address bar before the first navigation completes.
+   * the URL wins over the default. Nothing is stored here: only {@link set}
+   * records a choice. Deliberately does NOT emit on {@link changes} — boot is
+   * not a user change, and emitting would make the URL service rewrite the
+   * address bar before the first navigation completes.
    */
   seed(initialFromUrl: string): void {
     const resolved = normalizeLanguage(this.readStored() ?? initialFromUrl, this.config);
     if (resolved !== this._current()) {
       this._current.set(resolved);
     }
-    this.persist(resolved);
     this.activate(resolved);
   }
 

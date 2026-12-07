@@ -31,13 +31,13 @@ A consumer declares, per path level, how a route segment is spelled in each lang
   stored in `localStorage`, and a stored choice wins over the URL on the next visit. Just opening a
   link in some language stores nothing, so a first visit never pins the language. Fully configurable
   (custom key, or off), and a storage that is blocked or full is tolerated.
-- **Accessibility, handled.** `<html lang>` is kept in sync with the active language automatically, so
-  assistive tech pronounces translated content correctly — one of the most commonly missed i18n a11y
-  details, done for you. (The demo app also shows the recommended companions: deriving "active nav"
+- **Accessibility, handled.** `<html lang>` is kept in sync with the active language automatically
+  (in the browser and in server-rendered HTML), so assistive tech pronounces translated content
+  correctly — one of the most commonly missed i18n a11y details, done for you. (The demo app also shows the recommended companions: deriving "active nav"
   from the matched route and announcing changes via a polite live region.)
 - **Zoneless or zoned — same code.** The package carries no `NgZone` dependency. The active language is
-  an Angular **signal**, link re-spelling rides the template's normal reactivity, and the URL/`<html
-  lang>` updates run off RxJS + effects. It works identically under
+  an Angular **signal**, link re-spelling rides the template's normal reactivity, the URL updates run
+  off RxJS, and `<html lang>` is written the moment the language is set. It works identically under
   `provideZonelessChangeDetection()` or classic zone.js.
 - **Cheap.** Route matching is an `O(1)` set lookup; switching language and navigating do a single
   URL rebuild each; there are no timers, watchers, or polling. Under zoneless the link pipe only runs
@@ -46,9 +46,10 @@ A consumer declares, per path level, how a route segment is spelled in each lang
 - **Any location strategy.** The URL is read and written through Angular's `Location`, so hash
   routing (`withHashLocation()`) and an app served from a sub-path (`<base href="/app/">`) behave the
   same as an app at the root.
-- **SSR-safe.** Every browser-only API (`localStorage`, `window`, `replaceState`, `<html lang>`) is
-  guarded by `isPlatformBrowser`, so it renders on the server without crashing (see
-  [SSR](#server-side-rendering-ssr) for rendering the right language server-side).
+- **Server rendering in the right language.** On the server the language is taken from the URL of the
+  request, so `/benutzer/alle` is rendered with German links, German text and `<html lang="de">`, and
+  the browser hydrates it without a switch. Browser-only APIs (`localStorage`, `replaceState`) are
+  never touched on the server. See [SSR](#server-side-rendering-ssr).
 - **Owns the language *value*, never your i18n *setup*.** Loaders, fallback language, and translation
   files stay entirely yours; the package only owns "which language is active" and pushes it to your
   i18n library through your one-line activator.
@@ -62,9 +63,9 @@ A consumer declares, per path level, how a route segment is spelled in each lang
   router resolves every language's URL to the same route. Spellings are pre-computed into a `Set` at
   route-definition time, so matching stays `O(1)`.
 - **One library-owned source of truth.** A `LocalizedLanguage` service holds the active language in a
-  synchronous **signal**. Everything reads from it: the link pipe, the URL synchroniser, and the
-  `<html lang>` effect. Because it's a signal set *synchronously*, links and the URL re-spell with
-  zero lag — independent of when your translation files finish loading.
+  synchronous **signal**. Everything reads from it: the link pipe, the link builder and the URL
+  synchroniser. Because it's a signal set *synchronously*, links and the URL re-spell with zero lag —
+  independent of when your translation files finish loading.
 - **A push-only activator bridges to your i18n library.** When the language changes, the service
   updates its signal, persists it, then calls *your* activator (`lang => translate.use(lang)`) to make
   the text follow. Your i18n library never drives the language — it follows.
@@ -352,36 +353,40 @@ routing.provide(() => {
 
 ### Server-side rendering (SSR)
 
-The package is **SSR-safe out of the box**: `localStorage`, `window`, `replaceState`, and `<html
-lang>` are all guarded by `isPlatformBrowser`, so it renders on the server without errors, and
-persistence simply no-ops there.
+No extra setup is needed: with Angular SSR in place, **the server renders the language of the URL it
+was asked for.**
 
-What renders where:
+- **Detection.** The language is detected from the request URL, through the same code path as in the
+  browser (Angular's `Location`, which on the server holds the URL of the request).
+- **Text.** Your activator is called on the server with that language, once per request, so your i18n
+  library renders the text in it. Make sure the library can load its translations on the server: an
+  HTTP loader needs an absolute URL there, or use a loader that reads the files directly.
+- **Links and `<html lang>`.** Every `localizedRoute` link in the HTML is spelled in that language, and
+  `<html lang>` is set in the HTML that is sent.
+- **Hydration.** The browser starts from the same URL and resolves the same language, so the server
+  markup is reused and nothing switches after hydration.
 
-- The **router still matches localized URLs on the server** — `/benutzer/alle` resolves correctly,
-  because the matchers accept every language's spelling.
-- The **active language on the server falls back to `defaultLanguage`** (URL-based detection and
-  persistence are browser concerns). The correct language is detected and applied on the **client
-  during hydration**, and `<html lang>` is set then.
-
-If you want the server to render text in the URL's language (no hydration swap), detect it from the
-incoming request with the exported `detectLanguageFromUrl(path, config)` and activate your i18n
-library server-side as part of your Angular SSR setup:
-
-```ts
-import { detectLanguageFromUrl } from 'ngx-i18n-routes';
-import { routing } from './core/i18n/localized-routing';
-
-const lang = detectLanguageFromUrl(requestPath, routing.config); // from your SSR request context
-// → use `lang` to set your i18n library's active language for the server render
+```text
+GET /benutzer/alle
+→ <html lang="de"> … <a href="/benutzer/alle"> … <a href="/benutzer/details/42">
 ```
+
+**Known gap: a choice stored in `localStorage`.** The server cannot see the browser's `localStorage`.
+When a visitor's stored choice differs from the language of the URL they open, the server renders the
+URL's language, and the browser applies the stored one right after hydration: links, address bar,
+`<html lang>` and text switch once. Nothing breaks and no hydration error is raised, but the first
+paint is in the other language. Visitors without a stored choice, and visitors whose stored choice
+matches the URL, are not affected.
+
+`localStorage`, `replaceState` and the address-bar synchronisation are browser-only and are skipped on
+the server.
 
 ### Zoneless apps
 
 No extra configuration is needed. The package works identically with
 `provideZonelessChangeDetection()` and with zone.js, because it never touches `NgZone` — language is a
-signal, link re-spelling rides normal template reactivity, and URL/`<html lang>` updates run off RxJS
-and effects.
+signal, link re-spelling rides normal template reactivity, URL updates run off RxJS, and `<html lang>`
+is written directly when the language is set.
 
 > One caveat is on *your* side: for the translated **text** to refresh under zoneless, your i18n
 > library must schedule change detection on a language change (ngx-translate's `TranslatePipe`, for

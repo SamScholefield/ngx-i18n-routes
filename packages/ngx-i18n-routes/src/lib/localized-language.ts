@@ -28,7 +28,7 @@
  */
 
 import { DOCUMENT, isPlatformBrowser, Location } from '@angular/common';
-import { effect, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
+import { inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 
 import { LANGUAGE_ACTIVATOR, LanguageActivator } from './language-activator';
@@ -77,18 +77,11 @@ export class LocalizedLanguage<TLanguage extends string = string> {
    */
   readonly changes: Observable<TLanguage> = this._changes.asObservable();
 
-  // Accessibility: keep <html lang> in step with the active language so
-  // assistive tech pronounces translated content correctly.
-  private readonly _syncDocumentLang = effect(() => {
-    const language = this._current();
-    if (this.runningInBrowser && this.config.syncDocumentLang !== false) {
-      this.document.documentElement.lang = language;
-    }
-  });
-
   constructor() {
+    const startingLanguage = this._current();
+    this.reflectOnDocument(startingLanguage);
     // Tell the consumer's i18n library which language the app starts in.
-    this.activate(this._current());
+    this.activate(startingLanguage);
   }
 
   /**
@@ -106,6 +99,7 @@ export class LocalizedLanguage<TLanguage extends string = string> {
       return;
     }
     this._current.set(normalized);
+    this.reflectOnDocument(normalized);
     this.activate(normalized);
     this._changes.next(normalized);
   }
@@ -117,15 +111,29 @@ export class LocalizedLanguage<TLanguage extends string = string> {
    *
    * The entry URL is read through Angular's `Location`, not `window.location`:
    * that is the path as the router sees it, with the base href removed and,
-   * under hash routing, taken from the hash.
+   * under hash routing, taken from the hash. On the server it is the URL of
+   * the request being rendered, so the server renders the language of the URL
+   * it was asked for.
    */
   private resolveStartingLanguage(): TLanguage {
     const stored = this.readStored();
     if (stored !== null) {
       return stored;
     }
-    const entryPath = this.runningInBrowser ? this.location.path() : '/';
-    return detectLanguageFromUrl(entryPath, this.config);
+    return detectLanguageFromUrl(this.location.path(), this.config);
+  }
+
+  /**
+   * Accessibility: keeps `<html lang>` in step with the active language, so
+   * assistive tech pronounces translated content correctly. Written directly
+   * rather than from an effect, so it is in place as soon as the language is:
+   * in the browser before the first paint, and on the server in the HTML that
+   * is sent (`DOCUMENT` is the server's document there).
+   */
+  private reflectOnDocument(language: TLanguage): void {
+    if (this.config.syncDocumentLang !== false) {
+      this.document.documentElement.lang = language;
+    }
   }
 
   /**

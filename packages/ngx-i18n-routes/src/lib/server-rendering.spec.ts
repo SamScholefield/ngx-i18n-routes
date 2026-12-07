@@ -1,0 +1,55 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { renderOnServer } from '../testing/server-render';
+
+describe('server rendering', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(console, 'error');
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('renders the links and <html lang> in the language of the requested URL', async () => {
+    const { html } = await renderOnServer('/benutzer/alle');
+
+    expect(html).toContain('<html lang="de">');
+    expect(html).toContain('<a id="all" href="http://localhost/benutzer/alle">');
+    expect(html).toContain('<a id="detail" href="http://localhost/benutzer/details/42">');
+    expect(html).toContain('<p id="active-language">de</p>');
+  });
+
+  it('activates the requested language once, so the server renders its text', async () => {
+    const { activated } = await renderOnServer('/benutzer/alle');
+
+    expect(activated).toEqual(['de']);
+  });
+
+  it('renders a URL in the default language as that language', async () => {
+    const { html } = await renderOnServer('/users/all');
+
+    expect(html).toContain('<html lang="en">');
+    expect(html).toContain('<a id="all" href="http://localhost/users/all">');
+  });
+
+  it('renders without errors while persistence is enabled', async () => {
+    // A choice in this process's storage is not the visitor's: the server
+    // cannot see the browser's localStorage and must not read its own.
+    localStorage.setItem('ngx-i18n-routes:lang', 'en');
+
+    const { html } = await renderOnServer('/benutzer/alle', {
+      setup: { persistence: { key: 'ngx-i18n-routes:lang' } },
+    });
+
+    expect(html).toContain('<html lang="de">');
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('leaves <html lang> alone when syncDocumentLang is off', async () => {
+    const { html } = await renderOnServer('/benutzer/alle', {
+      setup: { syncDocumentLang: false },
+    });
+
+    expect(html).toContain('<html>');
+    expect(html).toContain('<a id="all" href="http://localhost/benutzer/alle">');
+  });
+});

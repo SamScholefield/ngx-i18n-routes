@@ -2,11 +2,11 @@
   "name": "ngx-i18n-routes",
   "version": "0.0.0",
   "scripts": {
-    "ng": "ng",
     "start": "nx serve test-app",
     "build": "nx build test-app",
-    "watch": "nx build --watch --configuration development",
-    "test": "nx test"
+    "watch": "nx build test-app --watch --configuration development",
+    "test": "nx run-many -t test",
+    "lint": "nx run-many -t lint"
   },
   "prettier": {
     "printWidth": 100,

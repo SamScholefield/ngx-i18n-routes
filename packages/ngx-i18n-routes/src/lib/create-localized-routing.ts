@@ -27,6 +27,7 @@ import { Route } from '@angular/router';
 
 import { assertUsableRoutingConfig, findRoutingConfigWarnings } from './config-validation';
 import { LANGUAGE_ACTIVATOR, LanguageActivator } from './language-activator';
+import { PersistenceConfig } from './language-persistence';
 import { LocalizedLanguage } from './localized-language';
 import { LocalizedLinks, LocalizedLinksService } from './localized-links';
 import { createLocalizedSegmentMatcher } from './localized-route-matcher';
@@ -53,8 +54,12 @@ export interface LocalizedRoutingSetup<
   readonly dictionary: TDictionary;
   /** Fallback language. Defaults to `supportedLanguages[0]`. */
   readonly defaultLanguage?: TLanguage;
-  /** Persist the active language (default `{ key: 'ngx-i18n-routes:lang' }`). */
-  readonly persistence?: LocalizedRoutingConfig<TLanguage>['persistence'];
+  /**
+   * Where the visitor's choice is remembered: `{ key }` for `localStorage`
+   * (default `{ key: 'ngx-i18n-routes:lang' }`), `cookiePersistence()` for a
+   * cookie the server can read, a factory for your own, or `false` for none.
+   */
+  readonly persistence?: PersistenceConfig;
   /** Keep `<html lang>` synced (default `true`). */
   readonly syncDocumentLang?: boolean;
   /** How a language switch is applied to the URL (default `'replace'`). */

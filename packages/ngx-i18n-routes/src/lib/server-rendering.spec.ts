@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderOnServer } from '../testing/server-render';
+import { cookiePersistence } from './language-persistence';
 
 describe('server rendering', () => {
   beforeEach(() => {
@@ -51,5 +52,37 @@ describe('server rendering', () => {
 
     expect(html).toContain('<html>');
     expect(html).toContain('<a id="all" href="http://localhost/benutzer/alle">');
+  });
+
+  describe('with cookie persistence', () => {
+    it('renders the language stored in the request cookie, ahead of the URL', async () => {
+      const { html, activated } = await renderOnServer('/users/all', {
+        setup: { persistence: cookiePersistence() },
+        headers: { cookie: 'theme=dark; ngx-i18n-routes-lang=de' },
+      });
+
+      expect(html).toContain('<html lang="de">');
+      expect(html).toContain('<a id="all" href="http://localhost/benutzer/alle">');
+      expect(activated).toEqual(['de']);
+    });
+
+    it('renders the language of the URL when the request carries no such cookie', async () => {
+      const { html } = await renderOnServer('/benutzer/alle', {
+        setup: { persistence: cookiePersistence() },
+        headers: { cookie: 'theme=dark' },
+      });
+
+      expect(html).toContain('<html lang="de">');
+    });
+
+    it('ignores a cookie holding a language the app does not support', async () => {
+      const { html } = await renderOnServer('/benutzer/alle', {
+        setup: { persistence: cookiePersistence() },
+        headers: { cookie: 'ngx-i18n-routes-lang=fr' },
+      });
+
+      expect(html).toContain('<html lang="de">');
+      expect(console.error).not.toHaveBeenCalled();
+    });
   });
 });

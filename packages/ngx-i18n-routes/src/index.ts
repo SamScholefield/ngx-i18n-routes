@@ -25,6 +25,12 @@
 export * from './lib/create-localized-routing';
 export * from './lib/localized-language';
 export * from './lib/language-activator';
+export { cookiePersistence } from './lib/language-persistence';
+export type {
+  CookiePersistenceOptions,
+  LanguagePersistence,
+  PersistenceConfig,
+} from './lib/language-persistence';
 export * from './lib/localized-routing-config';
 export * from './lib/localized-route.pipe';
 export { routeParam } from './lib/localized-links';

@@ -27,16 +27,15 @@
  * ---------------------------------------------------------------------------
  */
 
-import { DOCUMENT, isPlatformBrowser, Location } from '@angular/common';
-import { inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
+import { DOCUMENT, Location } from '@angular/common';
+import { inject, Injectable, signal } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 
 import { LANGUAGE_ACTIVATOR, LanguageActivator } from './language-activator';
 import { detectLanguageFromUrl } from './language-detection';
+import { resolveLanguagePersistence } from './language-persistence';
 import { LOCALIZED_ROUTING_CONFIG, LocalizedRoutingConfig } from './localized-routing-config';
 import { normalizeLanguage } from './route-segment-dictionary';
-
-const DEFAULT_STORAGE_KEY = 'ngx-i18n-routes:lang';
 
 /**
  * The active-language store.
@@ -55,13 +54,9 @@ export class LocalizedLanguage<TLanguage extends string = string> {
   private readonly activate = inject(LANGUAGE_ACTIVATOR) as LanguageActivator<TLanguage>;
   private readonly document = inject(DOCUMENT);
   private readonly location = inject(Location);
-  private readonly runningInBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
-  /** Resolved storage key, or `null` when persistence is disabled. */
-  private readonly storageKey =
-    this.config.persistence === false
-      ? null
-      : (this.config.persistence?.key ?? DEFAULT_STORAGE_KEY);
+  /** Where the choice is remembered, or `null` when persistence is disabled. */
+  private readonly persistence = resolveLanguagePersistence(this.config.persistence);
 
   /** Every language the app supports (from config). */
   readonly supported: readonly TLanguage[] = this.config.supportedLanguages;
@@ -138,16 +133,13 @@ export class LocalizedLanguage<TLanguage extends string = string> {
 
   /**
    * The stored language, or `null` when nothing usable is stored. Storage can
-   * be missing, blocked by policy or throw on access; all of those read as
-   * "nothing stored".
+   * be missing, blocked by policy or throw on access, and a custom persistence
+   * can fail in its own ways; all of those read as "nothing stored".
    */
   private readStored(): TLanguage | null {
-    if (!this.runningInBrowser || this.storageKey === null) {
-      return null;
-    }
     let value: string | null;
     try {
-      value = this.document.defaultView?.localStorage?.getItem(this.storageKey) ?? null;
+      value = this.persistence?.read() ?? null;
     } catch {
       return null;
     }
@@ -160,11 +152,8 @@ export class LocalizedLanguage<TLanguage extends string = string> {
    * simply lasts for this page load only.
    */
   private persist(language: TLanguage): void {
-    if (!this.runningInBrowser || this.storageKey === null) {
-      return;
-    }
     try {
-      this.document.defaultView?.localStorage?.setItem(this.storageKey, language);
+      this.persistence?.write(language);
     } catch {
       // Not stored; nothing else to do.
     }

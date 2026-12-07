@@ -3,6 +3,7 @@ import { bootstrapApplication, provideClientHydration } from '@angular/platform-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderOnServer, TestSetup, TestShell, testShellConfig } from '../testing/server-render';
+import { cookiePersistence } from './language-persistence';
 
 const STORAGE_KEY = 'ngx-i18n-routes:lang';
 
@@ -37,7 +38,9 @@ describe('hydrating a server render', () => {
    */
   async function serveAndHydrate(path: string, setup: TestSetup = {}) {
     const providers = [provideClientHydration()];
-    const { html } = await renderOnServer(path, { setup, providers });
+    // The browser sends its cookies with the request.
+    const headers = { cookie: document.cookie };
+    const { html } = await renderOnServer(path, { setup, providers, headers });
 
     const received = new DOMParser().parseFromString(html, 'text/html');
     document.head.innerHTML = received.head.innerHTML;
@@ -80,5 +83,26 @@ describe('hydrating a server render', () => {
     expect(activated).toEqual(['en']);
     expect(location.pathname).toBe('/users/all');
     expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('with cookie persistence, a returning visitor gets the stored language from the server', async () => {
+    document.cookie = 'ngx-i18n-routes-lang=de; Path=/';
+    try {
+      // The stored choice is German; the link they open is spelled in English.
+      const { serverLink, activated } = await serveAndHydrate('/users/all', {
+        persistence: cookiePersistence(),
+      });
+
+      expect(document.getElementById('all')).toBe(serverLink);
+      expect(document.documentElement.lang).toBe('de');
+      // One activation on the client, of the language the server already
+      // rendered: nothing switched after hydration.
+      expect(activated).toEqual(['de']);
+      // The address bar is re-spelled into the stored language, as always.
+      expect(location.pathname).toBe('/benutzer/alle');
+      expect(console.error).not.toHaveBeenCalled();
+    } finally {
+      document.cookie = 'ngx-i18n-routes-lang=; Path=/; Max-Age=0';
+    }
   });
 });

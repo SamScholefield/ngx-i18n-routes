@@ -28,9 +28,10 @@ A consumer declares, per path level, how a route segment is spelled in each lang
   slugs on their own `:id` level are copied verbatim (`42` stays `42`) and still bind to component
   inputs.
 - **Remembers the choice.** When the visitor switches language (a call to `set()`), the choice is
-  stored in `localStorage`, and a stored choice wins over the URL on the next visit. Just opening a
-  link in some language stores nothing, so a first visit never pins the language. Fully configurable
-  (custom key, or off), and a storage that is blocked or full is tolerated.
+  stored, and a stored choice wins over the URL on the next visit. Just opening a link in some
+  language stores nothing, so a first visit never pins the language. It is stored in `localStorage` by
+  default, in a cookie the server can read if you prefer, or wherever you like; a storage that is
+  blocked or full is tolerated. See [Remembering the choice](#remembering-the-choice).
 - **Accessibility, handled.** `<html lang>` is kept in sync with the active language automatically
   (in the browser and in server-rendered HTML), so assistive tech pronounces translated content
   correctly — one of the most commonly missed i18n a11y details, done for you. (The demo app also shows the recommended companions: deriving "active nav"
@@ -265,7 +266,7 @@ export class UserRow {
 | `supportedLanguages` | ✅ | — | Every language the app can render routes in. Drives detection and the switcher. |
 | `dictionary` | ✅ | — | Token → per-language spelling, one token per path level. Params are never listed (they pass through). |
 | `defaultLanguage` | — | `supportedLanguages[0]` | Used when no language can be detected from the entry URL. |
-| `persistence` | — | `{ key: 'ngx-i18n-routes:lang' }` | Where the visitor's choice is remembered in `localStorage`. Pass `{ key: '…' }` to customise, or `false` to disable. Only `set()` writes it; the language detected from the entry URL is never stored. A stored choice wins over the URL. |
+| `persistence` | — | `{ key: 'ngx-i18n-routes:lang' }` | Where the visitor's choice is remembered: `{ key: '…' }` for `localStorage`, `cookiePersistence()` for a cookie, a factory for your own storage, or `false` for none. Only `set()` writes it; the language detected from the entry URL is never stored. A stored choice wins over the URL. See [Remembering the choice](#remembering-the-choice). |
 | `syncDocumentLang` | — | `true` | Keep `<html lang>` in step with the active language. Set `false` to manage it yourself. |
 | `languageChangeStrategy` | — | `'replace'` | How a switch is applied to the URL. `'replace'` rewrites the bar in place (cosmetic, fastest). `'navigate'` re-navigates so the router state stays consistent — see below. |
 
@@ -312,6 +313,86 @@ applied, and with it what the **router** sees:
     it fails.
   - The re-spelling is attempted once per navigation. If a redirect of your own sends the re-spelled
     URL somewhere else, or a guard rejects it, the library leaves things there rather than try again.
+
+### Remembering the choice
+
+The `persistence` option decides where a language switch is remembered.
+
+| value | stored in | readable on the server |
+|---|---|---|
+| `{ key: 'my-key' }` (default key `'ngx-i18n-routes:lang'`) | `localStorage` | no |
+| `cookiePersistence()` | a cookie | **yes** |
+| `() => LanguagePersistence` | anywhere you like | up to you |
+| `false` | nowhere | — |
+
+Whatever the storage, the rules are the same: **only an explicit switch (`set()`) writes**, the stored
+choice is **read once at startup and wins over the URL**, a stored value that is not a supported
+language is ignored, and **a failing read or write never breaks startup or a switch**.
+
+#### A cookie the server can read
+
+```ts
+import { cookiePersistence, createLocalizedRouting } from 'ngx-i18n-routes';
+
+export const routing = createLocalizedRouting({
+  supportedLanguages: ['en', 'de'],
+  dictionary,
+  persistence: cookiePersistence(),
+});
+```
+
+A cookie is sent with the request, so with server-side rendering **a returning visitor gets their
+language in the server-rendered HTML, and nothing switches after hydration**. In the browser the cookie
+is read from and written to `document.cookie`; on the server it is read from the request's `Cookie`
+header (Angular's `REQUEST` token, which `@angular/ssr` provides) and never written.
+
+`cookiePersistence(options)` takes:
+
+| option | default | |
+|---|---|---|
+| `name` | `'ngx-i18n-routes-lang'` | The cookie's name. |
+| `path` | `'/'` | The whole site. |
+| `maxAge` | one year (`31536000`) | Lifetime in seconds. |
+| `sameSite` | `'Lax'` | `'Lax'`, `'Strict'` or `'None'`. |
+| `secure` | on HTTPS | Set when the page is served over HTTPS, and always with `sameSite: 'None'`. |
+| `domain` | not set | Set it to share the choice across subdomains. |
+
+Things to know:
+
+- **Stored language ≠ URL language.** When the cookie says German and the visitor opens an English
+  link, the server renders German under the English URL, and the browser then re-spells the address
+  bar into German, as it always does for a stored choice. The server does not redirect.
+- **Caching.** The response to one URL now depends on a cookie. If a shared cache or CDN sits in front
+  of your server, make the cookie part of the cache key (or send `Vary: Cookie`), or do not cache the
+  HTML.
+- **Consent.** A language preference is a functional cookie. Whether it needs consent where your
+  visitors are is for your application to decide; the library only writes it when the visitor switches
+  language.
+
+#### Your own storage
+
+Pass a factory that returns an object with `read()` and `write()`. It runs in an injection context, as
+the activator does, so it can `inject()` what backs it:
+
+```ts
+import { inject } from '@angular/core';
+import { createLocalizedRouting, LanguagePersistence } from 'ngx-i18n-routes';
+
+export const routing = createLocalizedRouting({
+  supportedLanguages: ['en', 'de'],
+  dictionary,
+  persistence: (): LanguagePersistence => {
+    const profile = inject(UserProfile);
+    return {
+      read: () => profile.language(), // a language, or null when none is stored
+      write: (language) => profile.saveLanguage(language),
+    };
+  },
+});
+```
+
+`read()` is synchronous, because the starting language must be known before the first paint: read from
+something already in memory (a profile loaded before bootstrap, a value from transfer state).
 
 ### Writing the activator for your i18n library
 
@@ -377,6 +458,10 @@ URL's language, and the browser applies the stored one right after hydration: li
 `<html lang>` and text switch once. Nothing breaks and no hydration error is raised, but the first
 paint is in the other language. Visitors without a stored choice, and visitors whose stored choice
 matches the URL, are not affected.
+
+**To close the gap, store the choice in a cookie:** `persistence: cookiePersistence()`. The server
+reads it from the request and renders the stored language itself. See
+[A cookie the server can read](#a-cookie-the-server-can-read).
 
 `localStorage`, `replaceState` and the address-bar synchronisation are browser-only and are skipped on
 the server.

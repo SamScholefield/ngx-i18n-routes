@@ -19,6 +19,8 @@
 
 import { InjectionToken } from '@angular/core';
 
+import { PersistenceConfig } from './language-persistence';
+
 /**
  * Token → per-language spelling map.
  *
@@ -40,12 +42,6 @@ export type RouteSegmentDictionary<TLanguage extends string = string> = Record<
   string,
   Record<TLanguage, string>
 >;
-
-/**
- * How the active language is persisted between visits. `false` disables it;
- * otherwise the language is stored in `localStorage` under `key`.
- */
-export type PersistenceConfig = false | { readonly key?: string };
 
 /**
  * How the URL is re-spelled: on a language switch, and after a navigation that
@@ -87,7 +83,10 @@ export interface LocalizedRoutingConfig<TLanguage extends string = string> {
   /** The single source of truth for how each route segment is spelled. */
   readonly dictionary: RouteSegmentDictionary<TLanguage>;
 
-  /** Persistence of the active language. Defaults to `{ key: 'ngx-i18n-routes:lang' }`. */
+  /**
+   * Where the visitor's choice is remembered. Defaults to `localStorage`,
+   * `{ key: 'ngx-i18n-routes:lang' }`.
+   */
   readonly persistence?: PersistenceConfig;
 
   /** Whether the library keeps `<html lang>` in sync with the active language. Defaults to `true`. */

@@ -24,8 +24,8 @@ import { listRouteSegmentTokens } from './route-segment-dictionary';
  * intended behaviour.
  *
  * @param urlPath - The path portion of the URL, for example
- *                  `/benutzer/erstellen` (query string and fragment are
- *                  ignored if present).
+ *                  `/benutzer/erstellen` (query string, fragment and matrix
+ *                  parameters such as `;sort=name` are ignored if present).
  * @param config - The consumer's localized routing configuration.
  * @param fallbackLanguage - Language to return when detection is inconclusive.
  *                           Defaults to `config.defaultLanguage`.
@@ -35,6 +35,7 @@ import { listRouteSegmentTokens } from './route-segment-dictionary';
  * detectLanguageFromUrl('/benutzer/erstellen', config); // -> 'de'
  * detectLanguageFromUrl('/user/create', config);        // -> 'en'
  * detectLanguageFromUrl('/benutzer/123', config);       // -> 'de' (id ignored)
+ * detectLanguageFromUrl('/benutzer;sort=name', config); // -> 'de' (matrix parameter ignored)
  * detectLanguageFromUrl('/', config);                   // -> 'en' (no evidence)
  */
 export function detectLanguageFromUrl<TLanguage extends string>(
@@ -46,6 +47,9 @@ export function detectLanguageFromUrl<TLanguage extends string>(
 
   const spellingsInUrl = pathWithoutQuery
     .split('/')
+    // Matrix parameters (`;key=value`) belong to a segment but are not part of
+    // its spelling.
+    .map((segment) => segment.split(';')[0])
     .filter((segment) => segment.length > 0)
     .map((segment) => safelyDecode(segment));
 

@@ -73,4 +73,43 @@ describe('LocalizedLanguage', () => {
 
     expect(store.current()).toBe('de');
   });
+
+  describe('<html lang> sync', () => {
+    beforeEach(() => (document.documentElement.lang = ''));
+
+    it('reflects the initial language onto <html lang> on first run', () => {
+      setup();
+      TestBed.tick(); // flush the sync effect
+
+      expect(document.documentElement.lang).toBe('en');
+    });
+
+    it('updates <html lang> when the language changes via set()', () => {
+      const { store } = setup();
+
+      store.set('de');
+      TestBed.tick();
+
+      expect(document.documentElement.lang).toBe('de');
+    });
+
+    it('reflects a seeded (boot-time) language onto <html lang>', () => {
+      const { store } = setup();
+
+      store.seed('de');
+      TestBed.tick();
+
+      expect(document.documentElement.lang).toBe('de');
+    });
+
+    it('leaves <html lang> untouched when syncDocumentLang is false', () => {
+      document.documentElement.lang = 'xx'; // sentinel
+      const { store } = setup({ ...baseConfig, syncDocumentLang: false });
+
+      store.set('de');
+      TestBed.tick();
+
+      expect(document.documentElement.lang).toBe('xx');
+    });
+  });
 });

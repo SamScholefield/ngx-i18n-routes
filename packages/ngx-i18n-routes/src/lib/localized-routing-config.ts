@@ -19,6 +19,8 @@
 
 import { InjectionToken } from '@angular/core';
 
+import { PersistenceConfig } from './language-persistence';
+
 /**
  * Token → per-language spelling map.
  *
@@ -40,12 +42,6 @@ export type RouteSegmentDictionary<TLanguage extends string = string> = Record<
   string,
   Record<TLanguage, string>
 >;
-
-/**
- * How the active language is persisted between visits. `false` disables it;
- * otherwise the language is stored in `localStorage` under `key`.
- */
-export type PersistenceConfig = false | { readonly key?: string };
 
 /**
  * How the URL is re-spelled: on a language switch, and after a navigation that
@@ -74,22 +70,32 @@ export type LanguageChangeStrategy = 'replace' | 'navigate';
  *
  * Consumers don't build this by hand — {@link createLocalizedRouting} produces
  * it from the simpler setup object (filling `defaultLanguage`, `persistence`
- * and `syncDocumentLang` defaults). It is exported for advanced/manual wiring
- * and for the DI token's type.
+ * and `syncDocumentLang` defaults) and returns it as `routing.config`. Its
+ * type is public because that value is: pass it to `detectLanguageFromUrl`,
+ * for example.
  */
 export interface LocalizedRoutingConfig<TLanguage extends string = string> {
   /** Every language the application can render routes in. */
   readonly supportedLanguages: readonly TLanguage[];
 
-  /** The language used when none can be detected from the entry URL. */
+  /** The language used when no other source names one. */
   readonly defaultLanguage: TLanguage;
 
   /** The single source of truth for how each route segment is spelled. */
   readonly dictionary: RouteSegmentDictionary<TLanguage>;
 
-  /** Persistence of the active language. Defaults to `{ key: 'ngx-i18n-routes:lang' }`. */
+  /**
+   * Where the visitor's choice is remembered. Defaults to `localStorage`,
+   * `{ key: 'ngx-i18n-routes:lang' }`.
+   */
   readonly persistence?: PersistenceConfig;
 
+  /**
+   * Whether the browser's preferred languages decide the starting language
+   * when neither a stored choice nor the entry URL names one. Defaults to
+   * `true`.
+   */
+  readonly browserLanguageFallback?: boolean;
   /** Whether the library keeps `<html lang>` in sync with the active language. Defaults to `true`. */
   readonly syncDocumentLang?: boolean;
 

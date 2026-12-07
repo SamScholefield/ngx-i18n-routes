@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { detectLanguageFromUrl } from './language-detection';
+import { detectLanguageFromUrl, identifyLanguageFromUrl } from './language-detection';
 import { LocalizedRoutingConfig } from './localized-routing-config';
 
 const config: LocalizedRoutingConfig<'en' | 'de'> = {
@@ -45,5 +45,21 @@ describe('detectLanguageFromUrl', () => {
 
   it('honours an explicit fallback override', () => {
     expect(detectLanguageFromUrl('/', config, 'de')).toBe('de');
+  });
+});
+
+describe('identifyLanguageFromUrl', () => {
+  it('names the language the URL is written in', () => {
+    expect(identifyLanguageFromUrl('/benutzer/erstellen', config)).toBe('de');
+    expect(identifyLanguageFromUrl('/users', config)).toBe('en');
+  });
+
+  it('gives null when the URL names no language', () => {
+    expect(identifyLanguageFromUrl('/', config)).toBeNull();
+    expect(identifyLanguageFromUrl('/123', config)).toBeNull();
+  });
+
+  it('gives null on a tie', () => {
+    expect(identifyLanguageFromUrl('/users/bearbeiten', config)).toBeNull();
   });
 });

@@ -16,10 +16,12 @@ apps/
 
 - The **package** ships no i18n adapter and no route data. The consumer calls one
   factory — `createLocalizedRouting({ supportedLanguages, dictionary })` — which
-  returns a bundle (`route()` for routes, `provide()` for `app.config`); the
-  library owns the active-language value via the injectable `LocalizedLanguage`
-  signal. Peer deps are `@angular/{common,core,router}` and `rxjs` only. See its
-  [README](packages/ngx-i18n-routes/README.md) for the full API and usage.
+  returns a bundle (`route()` for routes, `provide()` for `app.config`, and the
+  typed accessors `injectLanguage()`, `injectLinks()` and `injectRouteState()`);
+  the library owns the active-language value via the injectable
+  `LocalizedLanguage` signal. Peer deps are `@angular/{common,core,router}` and
+  `rxjs` only. See its [README](packages/ngx-i18n-routes/README.md) for the full
+  API and usage.
 - The **app** owns just its en/de dictionary + a one-line ngx-translate activator
   (`apps/test-app/src/app/core/i18n/localized-routing.ts`, `app.config.ts`).
   It is **static content only** — no forms, no auth, no guards — five feature
@@ -68,7 +70,17 @@ nx serve test-app          # run the demo at http://localhost:4200
 nx build test-app          # production build (→ dist/apps/test-app)
 nx test test-app           # app tests
 nx run-many -t lint,test,build  # everything (this is what CI runs)
+nx run ngx-i18n-routes:api-report         # check the public API against the committed report (CI runs it too)
+nx run ngx-i18n-routes:api-report:update  # accept an intended change to the public API
 ```
+
+## The public API guard
+
+Everything the library exports is a semver commitment. `packages/ngx-i18n-routes/src/index.ts` lists
+each export by name, and [the API report](packages/ngx-i18n-routes/api-report/ngx-i18n-routes.api.md)
+records the exported names and their signatures, generated from the built type definitions by
+[tools/api-report.mjs](tools/api-report.mjs). CI fails when a build's surface differs from the
+committed report, so a change to the public API always arrives as a reviewed diff of that file.
 
 Try it: serve the app, deep-link `http://localhost:4200/benutzer/alle` — it
 renders the Users list in German; switch EN ↔ DE in the header and watch the URL

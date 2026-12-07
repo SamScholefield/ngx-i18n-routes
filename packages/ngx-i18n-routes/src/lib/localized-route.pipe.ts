@@ -5,8 +5,8 @@
  *
  * Because the localized routes use custom matchers (not `path` strings), the
  * router cannot generate localized links by itself. This pipe fills that gap:
- * it translates the canonical tokens you pass and leaves any non-token entries
- * (dynamic parameter values) untouched.
+ * it translates the canonical tokens you pass and leaves every other entry
+ * (dynamic parameter values, matrix-parameter objects) untouched.
  *
  * It is intentionally IMPURE (`pure: false`) so links re-render when the
  * language changes. This is required for correctness: a PURE pipe memoizes on
@@ -24,22 +24,26 @@
 import { inject, Pipe, PipeTransform } from '@angular/core';
 
 import { LocalizedLanguage } from './localized-language';
+import { localizeLinkParts } from './localized-links';
 import { LOCALIZED_ROUTING_CONFIG } from './localized-routing-config';
-import { isRouteSegmentToken, translateSegment } from './route-segment-dictionary';
 
 /**
  * Transforms an array of route commands into an absolute, language-correct
  * `routerLink` array.
  *
  * Each entry is handled independently:
- *   - if it is a known canonical token, it is translated to the active
+ *   - a string that is a known canonical token is translated to the active
  *     language;
- *   - otherwise it is passed through unchanged (this is how dynamic parameter
- *     values such as ids flow through).
+ *   - anything else is passed through unchanged: a parameter value (a string
+ *     or a number), or an object the router understands, such as matrix
+ *     parameters.
  *
- * Edge case: if a parameter value happens to equal a token spelling (for
- * example a record literally named "create"), it would be translated. If that
- * is possible in your data, build such links manually instead of via the pipe.
+ * Edge case: a string parameter value that equals a token name (a record
+ * literally named "create", say) would be translated. Wrap such a value in
+ * `routeParam()` and it is written as it is.
+ *
+ * The link is always absolute. For links built in code, with the token names
+ * checked by the compiler, use `routing.injectLinks()`.
  *
  * @example
  * <!-- Static localized link -->
@@ -56,21 +60,19 @@ export class LocalizedRoutePipe implements PipeTransform {
   private readonly config = inject(LOCALIZED_ROUTING_CONFIG);
 
   /**
-   * @param commands - Route commands: canonical tokens to translate and/or
-   *                   literal parameter values to keep as-is.
+   * @param commands - Route commands: canonical tokens to translate, and
+   *                   parameter values or router objects to keep as they are.
+   *                   `null` and `undefined` give `null`, which `routerLink`
+   *                   renders as no link.
    * @returns An absolute command array beginning with `'/'`, ready for
    *          `routerLink`.
    */
-  transform(commands: readonly string[]): string[] {
-    const language = this.language.current();
-    const dictionary = this.config.dictionary;
-
-    const localizedCommands = commands.map((command) =>
-      isRouteSegmentToken(command, dictionary)
-        ? translateSegment(command, language, dictionary)
-        : command,
-    );
-
-    return ['/', ...localizedCommands];
+  transform(commands: readonly unknown[]): unknown[];
+  transform(commands: readonly unknown[] | null | undefined): unknown[] | null;
+  transform(commands: readonly unknown[] | null | undefined): unknown[] | null {
+    if (commands === null || commands === undefined) {
+      return null;
+    }
+    return localizeLinkParts(commands, this.language.current(), this.config.dictionary);
   }
 }

@@ -1,15 +1,15 @@
 import { Component, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import { LocalizedRoutePipe } from 'ngx-i18n-routes';
+import { LocalizedRoutePipe, routeParam } from 'ngx-i18n-routes';
 
 import { APP_PATHS } from '../../../app.paths';
+import { routing } from '../../../core/i18n/localized-routing';
 import { PageComponent } from '../../../shared/page/page';
 
 @Component({
   selector: 'app-roles-list',
   imports: [RouterLink, TranslatePipe, LocalizedRoutePipe, PageComponent],
-  providers: [LocalizedRoutePipe],
   template: `
     <app-page
       [title]="'roles.list.title' | translate"
@@ -42,7 +42,7 @@ import { PageComponent } from '../../../shared/page/page';
 })
 export class RolesList {
   private readonly router = inject(Router);
-  private readonly localizedRoute = inject(LocalizedRoutePipe);
+  private readonly links = routing.injectLinks();
 
   protected readonly feature = APP_PATHS.FEATURE.ROLES;
   protected readonly section = APP_PATHS.SECTION;
@@ -60,8 +60,8 @@ export class RolesList {
   ];
 
   protected goToDetail(id: string): void {
-    this.router.navigate(
-      this.localizedRoute.transform([this.feature, this.section.DETAIL, id]),
-    );
+    // The token names are checked against the dictionary; a string that is not
+    // a token is marked as a parameter value.
+    this.router.navigate(this.links.commands(this.feature, this.section.DETAIL, routeParam(id)));
   }
 }

@@ -97,7 +97,7 @@ export function findRoutingConfigWarnings(config: LocalizedRoutingConfig): strin
     }
   }
 
-  if (config.persistence !== false && config.persistence?.key === '') {
+  if (typeof config.persistence === 'object' && config.persistence.key === '') {
     warnings.push(
       `${PREFIX} persistence.key is an empty string, so the language would be stored under an ` +
         `unnamed localStorage key. Give it a name, or pass persistence: false to store nothing.`,

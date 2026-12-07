@@ -42,3 +42,8 @@ jobs:
       # the tarball into node_modules before compiling against it.
       - name: Build library and demo app
         run: npx nx run-many -t build
+
+      # The exported names and signatures are a semver commitment. This fails when
+      # the built type definitions differ from the committed API report.
+      - name: Check the public API
+        run: npx nx run ngx-i18n-routes:api-report

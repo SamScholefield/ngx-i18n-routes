@@ -23,32 +23,39 @@ A consumer declares, per path level, how a route segment is spelled in each lang
   re-run, no component teardown, browser history preserved.
 - **Deep-linking & auto-detection.** On first load the entry URL's language is detected and activated
   **before first paint** — open `/benutzer/alle` and it boots straight into German, no
-  default-then-flash.
+  default-then-flash. A URL that names no language (`/`) starts in the language the visitor's browser
+  prefers. See [Which language the app starts in](#which-language-the-app-starts-in).
 - **Dynamic params pass straight through.** Localized matchers sit only on word segments; ids and
   slugs on their own `:id` level are copied verbatim (`42` stays `42`) and still bind to component
   inputs.
 - **Remembers the choice.** When the visitor switches language (a call to `set()`), the choice is
-  stored in `localStorage`, and a stored choice wins over the URL on the next visit. Just opening a
-  link in some language stores nothing, so a first visit never pins the language. Fully configurable
-  (custom key, or off), and a storage that is blocked or full is tolerated.
-- **Accessibility, handled.** `<html lang>` is kept in sync with the active language automatically, so
-  assistive tech pronounces translated content correctly — one of the most commonly missed i18n a11y
-  details, done for you. (The demo app also shows the recommended companions: deriving "active nav"
-  from the matched route and announcing changes via a polite live region.)
+  stored, and a stored choice wins over the URL on the next visit. Just opening a link in some
+  language stores nothing, so a first visit never pins the language. It is stored in `localStorage` by
+  default, in a cookie the server can read if you prefer, or wherever you like; a storage that is
+  blocked or full is tolerated. See [Remembering the choice](#remembering-the-choice).
+- **Accessibility, handled.** `<html lang>` is kept in sync with the active language automatically
+  (in the browser and in server-rendered HTML), so assistive tech pronounces translated content
+  correctly — one of the most commonly missed i18n a11y details, done for you. An opt-in route
+  announcer tells screen-reader users about page changes and language switches.
+- **The parts a language switch would leave stale, covered.** Navigation highlighting that survives a
+  switch (`isActive('users')`), a page title that is re-translated on a switch, and the announcer. See
+  [Highlighting, title and announcements](#6-highlighting-title-and-announcements).
 - **Zoneless or zoned — same code.** The package carries no `NgZone` dependency. The active language is
-  an Angular **signal**, link re-spelling rides the template's normal reactivity, and the URL/`<html
-  lang>` updates run off RxJS + effects. It works identically under
+  an Angular **signal**, link re-spelling rides the template's normal reactivity, the URL updates run
+  off RxJS, and `<html lang>` is written the moment the language is set. It works identically under
   `provideZonelessChangeDetection()` or classic zone.js.
 - **Cheap.** Route matching is an `O(1)` set lookup; switching language and navigating do a single
   URL rebuild each; there are no timers, watchers, or polling. Under zoneless the link pipe only runs
-  when a view is actually checked. The shipped bundle is ~11 kB gzipped, tree-shaken further by what
-  you import.
+  when a view is actually checked. The code is about 7 kB gzipped once your build has stripped its
+  comments (the published file, documentation comments included, is about 21 kB gzipped), and
+  tree-shaking drops what you do not import.
 - **Any location strategy.** The URL is read and written through Angular's `Location`, so hash
   routing (`withHashLocation()`) and an app served from a sub-path (`<base href="/app/">`) behave the
   same as an app at the root.
-- **SSR-safe.** Every browser-only API (`localStorage`, `window`, `replaceState`, `<html lang>`) is
-  guarded by `isPlatformBrowser`, so it renders on the server without crashing (see
-  [SSR](#server-side-rendering-ssr) for rendering the right language server-side).
+- **Server rendering in the right language.** On the server the language is taken from the URL of the
+  request, so `/benutzer/alle` is rendered with German links, German text and `<html lang="de">`, and
+  the browser hydrates it without a switch. Browser-only APIs (`localStorage`, `replaceState`) are
+  never touched on the server. See [SSR](#server-side-rendering-ssr).
 - **Owns the language *value*, never your i18n *setup*.** Loaders, fallback language, and translation
   files stay entirely yours; the package only owns "which language is active" and pushes it to your
   i18n library through your one-line activator.
@@ -62,9 +69,9 @@ A consumer declares, per path level, how a route segment is spelled in each lang
   router resolves every language's URL to the same route. Spellings are pre-computed into a `Set` at
   route-definition time, so matching stays `O(1)`.
 - **One library-owned source of truth.** A `LocalizedLanguage` service holds the active language in a
-  synchronous **signal**. Everything reads from it: the link pipe, the URL synchroniser, and the
-  `<html lang>` effect. Because it's a signal set *synchronously*, links and the URL re-spell with
-  zero lag — independent of when your translation files finish loading.
+  synchronous **signal**. Everything reads from it: the link pipe, the link builder and the URL
+  synchroniser. Because it's a signal set *synchronously*, links and the URL re-spell with zero lag —
+  independent of when your translation files finish loading.
 - **A push-only activator bridges to your i18n library.** When the language changes, the service
   updates its signal, persists it, then calls *your* activator (`lang => translate.use(lang)`) to make
   the text follow. Your i18n library never drives the language — it follows.
@@ -176,8 +183,8 @@ objects; only translatable word levels are wrapped.
 ### 4. Read or switch the language anywhere
 
 ```ts
-import { Component, inject } from '@angular/core';
-import { LocalizedLanguage } from 'ngx-i18n-routes';
+import { Component } from '@angular/core';
+import { routing } from './core/i18n/localized-routing';
 
 @Component({
   selector: 'app-language-switcher',
@@ -190,13 +197,174 @@ import { LocalizedLanguage } from 'ngx-i18n-routes';
   `,
 })
 export class LanguageSwitcher {
-  protected readonly language = inject(LocalizedLanguage);
+  protected readonly language = routing.injectLanguage();
 }
 ```
+
+`routing.injectLanguage()` returns the language store typed with **your** languages: here
+`language.current()` is `'en' | 'de'`, and `language.set('fr')` does not compile. Call it wherever
+`inject()` is allowed. A plain `inject(LocalizedLanguage)` returns the same instance typed with
+`string`, for code that does not know the app's languages (a shared component library, for example).
 
 `language.current()` is a synchronous signal, so it reacts everywhere it's read. **Route every
 language change through `language.set()`** — it's the single dial the URLs, links, `<html lang>`, and
 your i18n library all follow.
+
+### 5. Link to localized routes
+
+In a template, pipe a `routerLink` array through `localizedRoute`. In code, use the link builder from
+`routing.injectLinks()`:
+
+```ts
+import { Component, inject, input } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { LocalizedRoutePipe, routeParam } from 'ngx-i18n-routes';
+import { routing } from './core/i18n/localized-routing';
+
+@Component({
+  selector: 'app-user-row',
+  imports: [RouterLink, LocalizedRoutePipe],
+  template: `
+    <a [routerLink]="['users', 'detail', id()] | localizedRoute">Open</a>
+    <!-- en: /users/detail/42   ·   de: /benutzer/details/42 -->
+    <button (click)="open()">Open</button>
+    <a [routerLink]="links.currentUrlIn('de')">Deutsch</a>
+  `,
+})
+export class UserRow {
+  readonly id = input.required<number>();
+  readonly slug = input.required<string>();
+
+  private readonly router = inject(Router);
+  protected readonly links = routing.injectLinks();
+
+  protected open(): void {
+    this.router.navigate(this.links.commands('users', 'detail', this.id()));
+  }
+
+  protected openBySlug(): void {
+    this.router.navigate(this.links.commands('users', 'detail', routeParam(this.slug())));
+  }
+}
+```
+
+- **`links.commands(...parts)`** returns router commands for an absolute link in the active language.
+  A bare string must be a token of your dictionary, so a misspelled token is a compile error. A number
+  is written as it is. Any other string goes through **`routeParam(value)`**, which marks it as a
+  parameter value. Objects the router understands (matrix parameters such as `{ sort: 'name' }`) pass
+  through.
+- **`links.currentUrlIn(language)`** returns the page the router is on as a `UrlTree` spelled in
+  another language, with its route parameters, matrix parameters, query string and fragment. Bind it
+  to `routerLink` for a language-switcher link, or serialize it for `hreflang` alternates
+  (`router.serializeUrl(links.currentUrlIn('de'))`).
+- Both read signals, so a template binding or a `computed` that calls them follows a language switch
+  and a navigation.
+- **Links are always absolute.** A token names one level of your route tree, so a list of tokens
+  describes a path from the root. Relative links (`'../detail'`) are not built by the library.
+
+### 6. Highlighting, title and announcements
+
+Under the default `'replace'` strategy a language switch rewrites the address bar **without
+navigating**. That is what makes it instant, and it is also why three things need help: `Router.url`
+keeps the old spelling, so `routerLinkActive` goes stale; nothing re-titles the page; and nothing tells
+a screen-reader user that the page changed language. The library covers all three.
+
+**Navigation highlighting.** Ask which localized route is active in *tokens*, which do not depend on
+the spelling:
+
+```ts
+import { Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { LocalizedRoutePipe } from 'ngx-i18n-routes';
+import { routing } from './core/i18n/localized-routing';
+
+@Component({
+  selector: 'app-nav',
+  imports: [RouterLink, LocalizedRoutePipe],
+  template: `
+    <a
+      [routerLink]="['users'] | localizedRoute"
+      [class.active]="routeState.isActive('users')"
+      [attr.aria-current]="routeState.isActive('users') ? 'page' : null"
+    >
+      Users
+    </a>
+  `,
+})
+export class Nav {
+  protected readonly routeState = routing.injectRouteState();
+}
+```
+
+`routeState.activeTokens()` is a signal of the tokens on the matched route, outermost first:
+`['users', 'detail']` on `/users/detail/42` and on `/benutzer/details/42` alike.
+`routeState.isActive(...tokens)` is true when the matched route starts with those tokens. Both change
+on navigation and stay the same across a language switch. The token names are checked against your
+dictionary.
+
+**Page title.** On every language switch the library asks your application's `TitleStrategy` to title
+the current page again (`updateTitle()` with the router's current snapshot). Put a translation *key* in
+the route `title` and translate it in the strategy:
+
+```ts
+// routes
+routing.route('list', { title: 'users.list.title', loadComponent: … })
+
+// translated-title.strategy.ts
+@Injectable()
+export class TranslatedTitleStrategy extends TitleStrategy {
+  private readonly translate = inject(TranslateService);
+  private readonly title = inject(Title);
+
+  override updateTitle(snapshot: RouterStateSnapshot): void {
+    const key = this.buildTitle(snapshot);
+    if (key !== undefined) {
+      // get() waits for the translation file, which may still be loading after a switch.
+      this.translate.get(key).subscribe((text) => this.title.setTitle(text));
+    }
+  }
+}
+
+// app.config.ts
+{ provide: TitleStrategy, useClass: TranslatedTitleStrategy }
+```
+
+- **Resolve the text asynchronously.** When the switch fires, your i18n library may still be loading
+  the new language. Read the translation through an API that waits for it, as above, rather than
+  synchronously.
+- A title produced by a **resolver** (`title: myTitleResolver`) is not resolved again: the strategy is
+  re-run with the snapshot the last navigation produced. Use a key and a strategy for titles that must
+  follow the language.
+- With Angular's default strategy the call simply sets the same title again.
+
+**Announcements.** Opt in to a polite live region that announces the document title after each
+navigation to another page and after each language switch:
+
+```ts
+// app.config.ts
+import { provideLocalizedRouteAnnouncer } from 'ngx-i18n-routes';
+
+providers: [
+  routing.provide(…),
+  provideLocalizedRouteAnnouncer(),
+]
+```
+
+- It adds one visually hidden `aria-live="polite"` element to the end of `<body>`; you render nothing.
+- The announcement waits until the application is stable, so a title translated after the translation
+  file has loaded is announced in the new language.
+- The page the visitor arrives on is not announced (the browser's page load is), nor is a re-spelling
+  of the current page or a jump to an anchor on it.
+- To word it yourself, pass `message`. It receives `{ title, language, reason }` (`reason` is
+  `'navigation'` or `'language'`), runs in an injection context, and may return nothing to stay silent:
+
+  ```ts
+  provideLocalizedRouteAnnouncer({
+    message: ({ title }) => inject(TranslateService).instant('a11y.nowOn', { title }),
+  })
+  ```
+- It is a separate provider, so an app that does not use it does not ship it. Browser only: nothing is
+  rendered on the server. It does not need the Angular CDK.
 
 ### Configuration reference
 
@@ -206,13 +374,16 @@ your i18n library all follow.
 |---|---|---|---|
 | `supportedLanguages` | ✅ | — | Every language the app can render routes in. Drives detection and the switcher. |
 | `dictionary` | ✅ | — | Token → per-language spelling, one token per path level. Params are never listed (they pass through). |
-| `defaultLanguage` | — | `supportedLanguages[0]` | Used when no language can be detected from the entry URL. |
-| `persistence` | — | `{ key: 'ngx-i18n-routes:lang' }` | Where the visitor's choice is remembered in `localStorage`. Pass `{ key: '…' }` to customise, or `false` to disable. Only `set()` writes it; the language detected from the entry URL is never stored. A stored choice wins over the URL. |
+| `defaultLanguage` | — | `supportedLanguages[0]` | The last resort: used when nothing is stored, the entry URL names no language and the browser prefers none of yours. |
+| `browserLanguageFallback` | — | `true` | Start a visit to a URL that names no language in the language the browser prefers. `false` starts it in `defaultLanguage`. See [Which language the app starts in](#which-language-the-app-starts-in). |
+| `persistence` | — | `{ key: 'ngx-i18n-routes:lang' }` | Where the visitor's choice is remembered: `{ key: '…' }` for `localStorage`, `cookiePersistence()` for a cookie, a factory for your own storage, or `false` for none. Only `set()` writes it; the language detected from the entry URL is never stored. A stored choice wins over the URL. See [Remembering the choice](#remembering-the-choice). |
 | `syncDocumentLang` | — | `true` | Keep `<html lang>` in step with the active language. Set `false` to manage it yourself. |
 | `languageChangeStrategy` | — | `'replace'` | How a switch is applied to the URL. `'replace'` rewrites the bar in place (cosmetic, fastest). `'navigate'` re-navigates so the router state stays consistent — see below. |
 
-It returns a bundle: `routing.config` (the resolved config), `routing.route(token, route?)`, and
-`routing.provide(activatorFactory)`.
+It returns a bundle: `routing.config` (the resolved config), `routing.route(token, route?)`,
+`routing.provide(activatorFactory)`, and three typed accessors to call where `inject()` is allowed:
+`routing.injectLanguage()` (the language store), `routing.injectLinks()` (the link builder) and
+`routing.injectRouteState()` (the active route, in tokens).
 
 The config is checked as soon as `createLocalizedRouting` runs, so a mistake is reported at the line
 that made it:
@@ -234,10 +405,14 @@ applied, and with it what the **router** sees:
   navigation, nothing re-runs, history preserved. It's the cheapest option.
   - **Guaranteed:** the address bar is always spelled in the active language.
   - **Not guaranteed:** that the router agrees with the bar. Because no navigation occurs,
-    **`Router.url`, `ActivatedRoute` (`url`/`params`/`data`), `routerLinkActive`, guards, resolvers,
-    and route `title` keep the spelling of the last real navigation** until the next one. Drive any
+    **`Router.url`, `ActivatedRoute` (`url`/`params`/`data`), `routerLinkActive`, guards and
+    resolvers keep the state of the last real navigation** until the next one. Drive any
     language-reactive UI from `LocalizedLanguage` (its `current` signal / `changes`) rather than the
     route.
+  - **Covered for you:** navigation highlighting (`routing.injectRouteState().isActive(…)` instead of
+    `routerLinkActive`), the page title (your `TitleStrategy` is re-run on every switch) and an
+    announcement for assistive tech (`provideLocalizedRouteAnnouncer()`). See
+    [Highlighting, title and announcements](#6-highlighting-title-and-announcements).
 - **`'navigate'`.** Every re-spelling is a router navigation with `replaceUrl: true`; the library never
   edits the address bar behind the router's back.
   - **Guaranteed:** once navigation settles, **`Router.url` equals the address bar**, and
@@ -253,6 +428,114 @@ applied, and with it what the **router** sees:
     it fails.
   - The re-spelling is attempted once per navigation. If a redirect of your own sends the re-spelled
     URL somewhere else, or a guard rejects it, the library leaves things there rather than try again.
+
+### Which language the app starts in
+
+The starting language comes from the first of these that names a supported language. The order is
+fixed:
+
+1. **The stored choice**, if the visitor switched language on an earlier visit.
+2. **The entry URL**, when its spelling points to one language: `/benutzer/alle` is German.
+3. **The browser's preferred languages**: `navigator.languages` in the browser, the `Accept-Language`
+   header on the server. They are tried in the visitor's order; each is matched exactly first
+   (`pt-BR`), then by base language (`de-AT` starts the app in `de`).
+4. **`defaultLanguage`.**
+
+Step 3 only matters for a URL that names no language: `/`, a URL made of parameters only, or one whose
+segments are spelled the same in every language. A German browser opening `/` starts in German; the
+same browser opening `/users/list` gets English, because the URL says so.
+
+Notes:
+
+- **The browser language is never stored.** Only an explicit switch is. A visitor who never switches
+  is detected afresh on every visit.
+- **Turn it off** with `browserLanguageFallback: false`; such a visit then starts in `defaultLanguage`.
+- **Caching with server rendering.** The response to a URL that names no language now depends on the
+  `Accept-Language` header. If a shared cache or CDN sits in front of your server, send
+  `Vary: Accept-Language` for those URLs (or do not cache their HTML), or turn the fallback off.
+  URLs that name a language do not depend on the header.
+- `detectLanguageFromUrl(path, routing.config)` is exported for your own use and looks at the URL
+  only: it returns the language the URL is written in, or `defaultLanguage` when the URL names none.
+
+### Remembering the choice
+
+The `persistence` option decides where a language switch is remembered.
+
+| value | stored in | readable on the server |
+|---|---|---|
+| `{ key: 'my-key' }` (default key `'ngx-i18n-routes:lang'`) | `localStorage` | no |
+| `cookiePersistence()` | a cookie | **yes** |
+| `() => LanguagePersistence` | anywhere you like | up to you |
+| `false` | nowhere | — |
+
+Whatever the storage, the rules are the same: **only an explicit switch (`set()`) writes**, the stored
+choice is **read once at startup and wins over the URL**, a stored value that is not a supported
+language is ignored, and **a failing read or write never breaks startup or a switch**.
+
+#### A cookie the server can read
+
+```ts
+import { cookiePersistence, createLocalizedRouting } from 'ngx-i18n-routes';
+
+export const routing = createLocalizedRouting({
+  supportedLanguages: ['en', 'de'],
+  dictionary,
+  persistence: cookiePersistence(),
+});
+```
+
+A cookie is sent with the request, so with server-side rendering **a returning visitor gets their
+language in the server-rendered HTML, and nothing switches after hydration**. In the browser the cookie
+is read from and written to `document.cookie`; on the server it is read from the request's `Cookie`
+header (Angular's `REQUEST` token, which `@angular/ssr` provides) and never written.
+
+`cookiePersistence(options)` takes:
+
+| option | default | |
+|---|---|---|
+| `name` | `'ngx-i18n-routes-lang'` | The cookie's name. |
+| `path` | `'/'` | The whole site. |
+| `maxAge` | one year (`31536000`) | Lifetime in seconds. |
+| `sameSite` | `'Lax'` | `'Lax'`, `'Strict'` or `'None'`. |
+| `secure` | on HTTPS | Set when the page is served over HTTPS, and always with `sameSite: 'None'`. |
+| `domain` | not set | Set it to share the choice across subdomains. |
+
+Things to know:
+
+- **Stored language ≠ URL language.** When the cookie says German and the visitor opens an English
+  link, the server renders German under the English URL, and the browser then re-spells the address
+  bar into German, as it always does for a stored choice. The server does not redirect.
+- **Caching.** The response to one URL now depends on a cookie. If a shared cache or CDN sits in front
+  of your server, make the cookie part of the cache key (or send `Vary: Cookie`), or do not cache the
+  HTML.
+- **Consent.** A language preference is a functional cookie. Whether it needs consent where your
+  visitors are is for your application to decide; the library only writes it when the visitor switches
+  language.
+
+#### Your own storage
+
+Pass a factory that returns an object with `read()` and `write()`. It runs in an injection context, as
+the activator does, so it can `inject()` what backs it:
+
+```ts
+import { inject } from '@angular/core';
+import { createLocalizedRouting, LanguagePersistence } from 'ngx-i18n-routes';
+
+export const routing = createLocalizedRouting({
+  supportedLanguages: ['en', 'de'],
+  dictionary,
+  persistence: (): LanguagePersistence => {
+    const profile = inject(UserProfile);
+    return {
+      read: () => profile.language(), // a language, or null when none is stored
+      write: (language) => profile.saveLanguage(language),
+    };
+  },
+});
+```
+
+`read()` is synchronous, because the starting language must be known before the first paint: read from
+something already in memory (a profile loaded before bootstrap, a value from transfer state).
 
 ### Writing the activator for your i18n library
 
@@ -294,36 +577,46 @@ routing.provide(() => {
 
 ### Server-side rendering (SSR)
 
-The package is **SSR-safe out of the box**: `localStorage`, `window`, `replaceState`, and `<html
-lang>` are all guarded by `isPlatformBrowser`, so it renders on the server without errors, and
-persistence simply no-ops there.
+No extra setup is needed: with Angular SSR in place, **the server renders the language of the URL it
+was asked for.**
 
-What renders where:
+- **Detection.** The language is detected from the request URL, through the same code path as in the
+  browser (Angular's `Location`, which on the server holds the URL of the request). A URL that names
+  no language is rendered in the language of the request's `Accept-Language` header; see
+  [Which language the app starts in](#which-language-the-app-starts-in).
+- **Text.** Your activator is called on the server with that language, once per request, so your i18n
+  library renders the text in it. Make sure the library can load its translations on the server: an
+  HTTP loader needs an absolute URL there, or use a loader that reads the files directly.
+- **Links and `<html lang>`.** Every `localizedRoute` link in the HTML is spelled in that language, and
+  `<html lang>` is set in the HTML that is sent.
+- **Hydration.** The browser starts from the same URL and resolves the same language, so the server
+  markup is reused and nothing switches after hydration.
 
-- The **router still matches localized URLs on the server** — `/benutzer/alle` resolves correctly,
-  because the matchers accept every language's spelling.
-- The **active language on the server falls back to `defaultLanguage`** (URL-based detection and
-  persistence are browser concerns). The correct language is detected and applied on the **client
-  during hydration**, and `<html lang>` is set then.
-
-If you want the server to render text in the URL's language (no hydration swap), detect it from the
-incoming request with the exported `detectLanguageFromUrl(path, config)` and activate your i18n
-library server-side as part of your Angular SSR setup:
-
-```ts
-import { detectLanguageFromUrl } from 'ngx-i18n-routes';
-import { routing } from './core/i18n/localized-routing';
-
-const lang = detectLanguageFromUrl(requestPath, routing.config); // from your SSR request context
-// → use `lang` to set your i18n library's active language for the server render
+```text
+GET /benutzer/alle
+→ <html lang="de"> … <a href="/benutzer/alle"> … <a href="/benutzer/details/42">
 ```
+
+**Known gap: a choice stored in `localStorage`.** The server cannot see the browser's `localStorage`.
+When a visitor's stored choice differs from the language of the URL they open, the server renders the
+URL's language, and the browser applies the stored one right after hydration: links, address bar,
+`<html lang>` and text switch once. Nothing breaks and no hydration error is raised, but the first
+paint is in the other language. Visitors without a stored choice, and visitors whose stored choice
+matches the URL, are not affected.
+
+**To close the gap, store the choice in a cookie:** `persistence: cookiePersistence()`. The server
+reads it from the request and renders the stored language itself. See
+[A cookie the server can read](#a-cookie-the-server-can-read).
+
+`localStorage`, `replaceState` and the address-bar synchronisation are browser-only and are skipped on
+the server.
 
 ### Zoneless apps
 
 No extra configuration is needed. The package works identically with
 `provideZonelessChangeDetection()` and with zone.js, because it never touches `NgZone` — language is a
-signal, link re-spelling rides normal template reactivity, and URL/`<html lang>` updates run off RxJS
-and effects.
+signal, link re-spelling rides normal template reactivity, URL updates run off RxJS, and `<html lang>`
+is written directly when the language is set.
 
 > One caveat is on *your* side: for the translated **text** to refresh under zoneless, your i18n
 > library must schedule change detection on a language change (ngx-translate's `TranslatePipe`, for
@@ -336,29 +629,103 @@ and effects.
 
 ### `LocalizedLanguage`
 
-The library-owned source of truth for the active language. Inject it anywhere.
+The library-owned source of truth for the active language. Get it with `routing.injectLanguage()`
+(typed with your languages, written `TLanguage` below) or `inject(LocalizedLanguage)` (the same
+instance, with `TLanguage` = `string`).
 
 | member | type | notes |
 |---|---|---|
-| `current` | `Signal<string>` | The active language. Synchronous — reads never lag. |
-| `supported` | `readonly string[]` | Your configured languages. |
-| `set(language)` | `(language: string) => void` | Switch language: updates the signal synchronously (URLs/links re-spell immediately), stores the choice, activates your i18n library, then emits on `changes`. Unknown values normalize to the default. Calling it with the active language still stores the choice, without re-activating or emitting. |
-| `changes` | `Observable<string>` | Emits on every user-driven `set()` (never on the boot-time seed). |
+| `current` | `Signal<TLanguage>` | The active language. Synchronous — reads never lag. It is already the right language when the store is first read: the starting language is worked out when the store is created. |
+| `supported` | `readonly TLanguage[]` | Your configured languages. |
+| `set(language)` | `(language: TLanguage) => void` | Switch language: updates the signal synchronously (URLs/links re-spell immediately), stores the choice, activates your i18n library, then emits on `changes`. Unknown values normalize to the default. Calling it with the active language still stores the choice, without re-activating or emitting. |
+| `changes` | `Observable<TLanguage>` | Emits on every `set()` that changes the language. The starting language is not a change and is never emitted. |
 
 ### `LocalizedRoutePipe` (`localizedRoute`)
 
-Builds a localized `routerLink` array — translating canonical tokens, passing params through:
+Builds a localized, absolute `routerLink` array — translating canonical tokens, passing everything
+else through:
 
 ```html
 <a [routerLink]="['users', 'detail', userId()] | localizedRoute">Open</a>
 <!-- en: /users/detail/42   ·   de: /benutzer/details/42   (42 passes through) -->
 ```
 
-### Low-level exports
+| input entry | what happens |
+|---|---|
+| a string that is a dictionary token | translated to the active language |
+| any other string, or a number | passed through (a parameter value) |
+| `routeParam(value)` | written as it is, even when the value equals a token name |
+| an object | passed through to the router (matrix parameters, for example) |
 
-Most apps only need `createLocalizedRouting`, `LocalizedLanguage`, `LocalizedRoutePipe`, and the
-`RouteSegmentDictionary` type. For bespoke wiring these building blocks are also public:
-`createLocalizedSegmentMatcher`, `detectLanguageFromUrl`, `normalizeLanguage`, `buildLocalizedUrlTree`,
-`I18N_TOKEN_DATA_KEY`, the dictionary helpers (`translateSegment`, `getAcceptedSpellings`,
-`isRouteSegmentToken`, `listRouteSegmentTokens`), `LocalizedUrlService`, the `LOCALIZED_ROUTING_CONFIG`
-and `LANGUAGE_ACTIVATOR` tokens, and the `LocalizedRoutingConfig` / `LanguageActivator` types.
+`null` or `undefined` instead of an array gives `null`, which `routerLink` renders as no link.
+
+A string parameter value that happens to equal a token name (a record literally named `list`, say)
+would be translated. Wrap it: `['users', 'detail', routeParam(name)] | localizedRoute`, with
+`protected readonly routeParam = routeParam;` on the component so the template can call it.
+
+### `routing.injectRouteState()`
+
+The active localized route, in canonical tokens. See
+[Highlighting, title and announcements](#6-highlighting-title-and-announcements).
+
+| member | type | notes |
+|---|---|---|
+| `activeTokens` | `Signal<readonly Token[]>` | The tokens of the matched route, outermost first. Levels without a token (parameters, plain paths) are not listed. Changes on navigation; keeps its value across a language switch. |
+| `isActive(...tokens)` | `(...tokens: Token[]) => boolean` | Whether the matched route starts with these tokens. Reads `activeTokens`, so a template binding follows navigation. |
+
+### `provideLocalizedRouteAnnouncer(options?)`
+
+Opt-in provider for the route announcer.
+
+| option | default | |
+|---|---|---|
+| `message` | the document title | `(announcement: { title, language, reason }) => string \| null \| undefined`. Runs in an injection context. Return nothing to stay silent. |
+
+### `routing.injectLinks()`
+
+The link builder for code. See [Link to localized routes](#5-link-to-localized-routes).
+
+| member | type | notes |
+|---|---|---|
+| `commands(...parts)` | `(...parts: LocalizedLinkPart<Token>[]) => unknown[]` | Router commands for an absolute link in the active language. Bare strings must be dictionary tokens; numbers, `routeParam()` values and router objects are written as they are. |
+| `currentUrlIn(language)` | `(language: TLanguage) => UrlTree` | The current page spelled in another language, keeping parameters, query string and fragment. |
+
+### `detectLanguageFromUrl(path, config)`
+
+Returns the language a URL path is written in, or `config.defaultLanguage` when the URL names none
+(`/`, parameters only, or a tie). It looks at the URL only: no storage, no browser languages. Pass
+`routing.config`. Useful outside Angular's injection context, in a server redirect or a test, for
+example.
+
+```ts
+detectLanguageFromUrl('/benutzer/details/42', routing.config); // 'de'
+```
+
+### Everything the package exports
+
+The public API is deliberately small, and every name in it is a semver commitment.
+
+| export | kind | |
+|---|---|---|
+| `createLocalizedRouting` | function | The setup call. Returns the bundle: `config`, `route()`, `provide()`, `injectLanguage()`, `injectLinks()`, `injectRouteState()`. |
+| `LocalizedLanguage` | service | The active-language store: `current`, `supported`, `set()`, `changes`. |
+| `LocalizedRoutePipe` | pipe | `localizedRoute`, for `routerLink`. |
+| `routeParam` | function | Marks a link value as a parameter, never translated. |
+| `provideLocalizedRouteAnnouncer` | function | Opt-in route announcer. |
+| `cookiePersistence` | function | Cookie-backed persistence. |
+| `detectLanguageFromUrl` | function | URL-only language detection. |
+
+Types: `RouteSegmentDictionary`, `LocalizedRoutingSetup`, `LocalizedRouting`, `LocalizedRoutingConfig`,
+`LanguageActivator`, `LanguageChangeStrategy`, `PersistenceConfig`, `LanguagePersistence`,
+`CookiePersistenceOptions`, `LocalizedLinks`, `LocalizedLinkPart`, `RouteParam`, `LocalizedRouteState`,
+`LocalizedRouteAnnouncement`, `LocalizedRouteAnnouncerOptions`.
+
+Everything else is internal and can change in any release: the DI tokens, the route matcher, the URL
+builder and synchroniser, and the dictionary helpers are not exported. The exported surface is recorded
+in [`api-report/ngx-i18n-routes.api.md`](api-report/ngx-i18n-routes.api.md) and checked in CI, so it
+cannot change by accident.
+
+**Reserved route-data key: `i18nToken`.** `routing.route(token, route)` stores the token in the
+route's `data` under `i18nToken` and reads it back to re-spell URLs and to report the active tokens.
+You will see it in `ActivatedRoute.data`. Do not set that key yourself: a value passed to
+`routing.route()` under it is overwritten, and a value on a plain route would be taken for a token.

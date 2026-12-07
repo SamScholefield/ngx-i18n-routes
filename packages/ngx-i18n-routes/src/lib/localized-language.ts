@@ -6,64 +6,80 @@
  *
  * It deliberately owns only the language *value*, never the consumer's i18n
  * setup (loaders, fallback, available languages, translation files stay theirs).
- * The flow is push-only: the user (or a deep link) sets the language here, which
+ * The flow is push-only: the user sets the language here, which
  *   1. updates a SIGNAL synchronously — so the impure pipe and the URL hot-swap
  *      re-spell with zero lag (this is why the library is the source of truth
  *      rather than reading e.g. ngx-translate's `currentLang`, which only
  *      updates after the translation JSON loads),
  *   2. persists it (unless disabled),
  *   3. calls the consumer's {@link LanguageActivator} to load/activate the text,
- *   4. emits on `changes` (only for user-driven changes — never on boot seed).
+ *   4. emits on `changes` (only for a switch, never for the starting language).
+ *
+ * The store works out the starting language itself when it is created (a
+ * stored choice first, then the language the entry URL is written in, then the
+ * browser's preferred languages, then the default) and activates it, so it is
+ * right from the first read: there is no separate "initialise" step to call or
+ * to forget.
  *
  * `set()` is the single entry point; route every language change through it.
- * It is also the only writer of the stored choice: the boot-time `seed()` reads
- * storage but never writes it, so a language that merely came from the entry
- * URL is not remembered as if the visitor had chosen it.
+ * It is also the only writer of the stored choice: startup reads storage but
+ * never writes it, so a language that merely came from the entry URL is not
+ * remembered as if the visitor had chosen it.
  * ---------------------------------------------------------------------------
  */
 
-import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { effect, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
+import { DOCUMENT, Location } from '@angular/common';
+import { inject, Injectable, signal } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 
-import { LANGUAGE_ACTIVATOR } from './language-activator';
-import { LOCALIZED_ROUTING_CONFIG } from './localized-routing-config';
+import { LANGUAGE_ACTIVATOR, LanguageActivator } from './language-activator';
+import { identifyLanguageFromUrl } from './language-detection';
+import { resolveLanguagePersistence } from './language-persistence';
+import { LOCALIZED_ROUTING_CONFIG, LocalizedRoutingConfig } from './localized-routing-config';
+import { injectPreferredLanguages, matchPreferredLanguage } from './preferred-languages';
 import { normalizeLanguage } from './route-segment-dictionary';
 
-const DEFAULT_STORAGE_KEY = 'ngx-i18n-routes:lang';
-
+/**
+ * The active-language store.
+ *
+ * `TLanguage` is the union of the configured languages. A plain
+ * `inject(LocalizedLanguage)` needs no type argument and works with `string`;
+ * `routing.injectLanguage()` returns the same store typed with the languages
+ * passed to `createLocalizedRouting`, so `set('fr')` is a compile error in an
+ * app configured for `'en' | 'de'`.
+ */
 @Injectable({ providedIn: 'root' })
-export class LocalizedLanguage {
-  private readonly config = inject(LOCALIZED_ROUTING_CONFIG);
-  private readonly activate = inject(LANGUAGE_ACTIVATOR);
+export class LocalizedLanguage<TLanguage extends string = string> {
+  // The tokens are untyped (one store serves the whole app); the config bound
+  // to them is the one `TLanguage` was inferred from.
+  private readonly config = inject(LOCALIZED_ROUTING_CONFIG) as LocalizedRoutingConfig<TLanguage>;
+  private readonly activate = inject(LANGUAGE_ACTIVATOR) as LanguageActivator<TLanguage>;
   private readonly document = inject(DOCUMENT);
-  private readonly runningInBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  private readonly location = inject(Location);
 
-  /** Resolved storage key, or `null` when persistence is disabled. */
-  private readonly storageKey =
-    this.config.persistence === false
-      ? null
-      : (this.config.persistence?.key ?? DEFAULT_STORAGE_KEY);
+  /** Where the choice is remembered, or `null` when persistence is disabled. */
+  private readonly persistence = resolveLanguagePersistence(this.config.persistence);
 
   /** Every language the app supports (from config). */
-  readonly supported: readonly string[] = this.config.supportedLanguages;
+  readonly supported: readonly TLanguage[] = this.config.supportedLanguages;
 
-  private readonly _current = signal<string>(this.readStored() ?? this.config.defaultLanguage);
+  private readonly _current = signal<TLanguage>(this.resolveStartingLanguage());
   /** The active language, synchronous source of truth. Read this anywhere. */
   readonly current = this._current.asReadonly();
 
-  private readonly _changes = new Subject<string>();
-  /** Emits on every user-driven {@link set} (never on the boot-time seed). */
-  readonly changes: Observable<string> = this._changes.asObservable();
+  private readonly _changes = new Subject<TLanguage>();
+  /**
+   * Emits on every {@link set} that changes the language. The starting
+   * language is not a change and is never emitted.
+   */
+  readonly changes: Observable<TLanguage> = this._changes.asObservable();
 
-  // Accessibility: keep <html lang> in step with the active language so
-  // assistive tech pronounces translated content correctly.
-  private readonly _syncDocumentLang = effect(() => {
-    const language = this._current();
-    if (this.runningInBrowser && this.config.syncDocumentLang !== false) {
-      this.document.documentElement.lang = language;
-    }
-  });
+  constructor() {
+    const startingLanguage = this._current();
+    this.reflectOnDocument(startingLanguage);
+    // Tell the consumer's i18n library which language the app starts in.
+    this.activate(startingLanguage);
+  }
 
   /**
    * Switch the active language. The single entry point for language changes.
@@ -73,50 +89,79 @@ export class LocalizedLanguage {
    * Calling it with the language that is already active is still an explicit
    * choice, so it is stored, but nothing is re-activated or emitted.
    */
-  set(language: string): void {
+  set(language: TLanguage): void {
     const normalized = normalizeLanguage(language, this.config);
     this.persist(normalized);
     if (normalized === this._current()) {
       return;
     }
     this._current.set(normalized);
+    this.reflectOnDocument(normalized);
     this.activate(normalized);
     this._changes.next(normalized);
   }
 
   /**
-   * Seed the initial language at startup (called once by the app initializer
-   * with the URL-detected language). A persisted choice wins over the URL, and
-   * the URL wins over the default. Nothing is stored here: only {@link set}
-   * records a choice. Deliberately does NOT emit on {@link changes} — boot is
-   * not a user change, and emitting would make the URL service rewrite the
-   * address bar before the first navigation completes.
+   * The language the app starts in, from the first source that names one:
+   *   1. the stored choice,
+   *   2. the entry URL, when its spelling points to one language,
+   *   3. the browser's preferred languages (unless turned off),
+   *   4. the default language.
+   * Nothing is stored here, since only {@link set} records a choice.
+   *
+   * The entry URL is read through Angular's `Location`, not `window.location`:
+   * that is the path as the router sees it, with the base href removed and,
+   * under hash routing, taken from the hash. On the server it is the URL of
+   * the request being rendered, so the server renders the language of the URL
+   * it was asked for.
    */
-  seed(initialFromUrl: string): void {
-    const resolved = normalizeLanguage(this.readStored() ?? initialFromUrl, this.config);
-    if (resolved !== this._current()) {
-      this._current.set(resolved);
+  private resolveStartingLanguage(): TLanguage {
+    const stored = this.readStored();
+    if (stored !== null) {
+      return stored;
     }
-    this.activate(resolved);
+    const fromUrl = identifyLanguageFromUrl(this.location.path(), this.config);
+    if (fromUrl !== null) {
+      return fromUrl;
+    }
+    if (this.config.browserLanguageFallback !== false) {
+      const preferred = matchPreferredLanguage(
+        injectPreferredLanguages(),
+        this.config.supportedLanguages,
+      );
+      if (preferred !== null) {
+        return preferred;
+      }
+    }
+    return this.config.defaultLanguage;
+  }
+
+  /**
+   * Accessibility: keeps `<html lang>` in step with the active language, so
+   * assistive tech pronounces translated content correctly. Written directly
+   * rather than from an effect, so it is in place as soon as the language is:
+   * in the browser before the first paint, and on the server in the HTML that
+   * is sent (`DOCUMENT` is the server's document there).
+   */
+  private reflectOnDocument(language: TLanguage): void {
+    if (this.config.syncDocumentLang !== false) {
+      this.document.documentElement.lang = language;
+    }
   }
 
   /**
    * The stored language, or `null` when nothing usable is stored. Storage can
-   * be missing, blocked by policy or throw on access; all of those read as
-   * "nothing stored".
+   * be missing, blocked by policy or throw on access, and a custom persistence
+   * can fail in its own ways; all of those read as "nothing stored".
    */
-  private readStored(): string | null {
-    if (!this.runningInBrowser || this.storageKey === null) {
-      return null;
-    }
+  private readStored(): TLanguage | null {
     let value: string | null;
     try {
-      value = this.document.defaultView?.localStorage?.getItem(this.storageKey) ?? null;
+      value = this.persistence?.read() ?? null;
     } catch {
       return null;
     }
-    const supported = this.config.supportedLanguages as readonly string[];
-    return value !== null && supported.includes(value) ? value : null;
+    return this.config.supportedLanguages.find((language) => language === value) ?? null;
   }
 
   /**
@@ -124,12 +169,9 @@ export class LocalizedLanguage {
    * break a language switch, so a failed write is dropped: the choice then
    * simply lasts for this page load only.
    */
-  private persist(language: string): void {
-    if (!this.runningInBrowser || this.storageKey === null) {
-      return;
-    }
+  private persist(language: TLanguage): void {
     try {
-      this.document.defaultView?.localStorage?.setItem(this.storageKey, language);
+      this.persistence?.write(language);
     } catch {
       // Not stored; nothing else to do.
     }

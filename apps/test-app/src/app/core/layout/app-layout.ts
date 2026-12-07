@@ -1,10 +1,10 @@
-import { Component, inject } from '@angular/core';
+import { Component } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import { LocalizedLanguage, LocalizedRoutePipe } from 'ngx-i18n-routes';
+import { LocalizedRoutePipe } from 'ngx-i18n-routes';
 
 import { APP_PATHS } from '../../app.paths';
-import { LocalizedRouteAnnouncer } from '../a11y/localized-route-announcer';
+import { routing, SupportedLanguage } from '../i18n/localized-routing';
 
 /**
  * The single application shell: a header with the localized feature nav and the
@@ -13,9 +13,15 @@ import { LocalizedRouteAnnouncer } from '../a11y/localized-route-announcer';
  * their hrefs (and the address bar) re-spell live when the language changes.
  *
  * Accessibility: a skip link jumps past the header to the focusable <main>;
- * the active nav link carries `aria-current="page"`; the language toggles are
- * labelled with their full language name in their own language; and a polite
- * live region announces page/title changes (driven by LocalizedRouteAnnouncer).
+ * the active nav link carries `aria-current="page"`; and the language toggles
+ * are labelled with their full language name in their own language. Page
+ * changes and language switches are announced by the library's route announcer
+ * (see app.config.ts), which adds its own live region to the page.
+ *
+ * The active nav link comes from `routeState.isActive(token)`, not from
+ * `routerLinkActive`: a language switch rewrites the URL without navigating,
+ * which leaves `Router.url` (and so `routerLinkActive`) on the old spelling,
+ * while the matched route's tokens are the same in every language.
  */
 @Component({
   selector: 'app-layout',
@@ -36,8 +42,8 @@ import { LocalizedRouteAnnouncer } from '../a11y/localized-route-announcer';
         @for (item of navItems; track item.path) {
           <a
             [routerLink]="[item.path] | localizedRoute"
-            [class.active]="item.path === announcer.activeFeature()"
-            [attr.aria-current]="item.path === announcer.activeFeature() ? 'page' : null"
+            [class.active]="routeState.isActive(item.path)"
+            [attr.aria-current]="routeState.isActive(item.path) ? 'page' : null"
           >
             {{ item.labelKey | translate }}
           </a>
@@ -63,9 +69,6 @@ import { LocalizedRouteAnnouncer } from '../a11y/localized-route-announcer';
     <main id="main-content" class="main-content" tabindex="-1">
       <router-outlet />
     </main>
-
-    <!-- Politely announces the active page title on navigation + language swap. -->
-    <div class="visually-hidden" role="status" aria-live="polite">{{ announcer.message() }}</div>
 
     <footer class="app-footer">
       <span>{{ 'app.name' | translate }}</span>
@@ -220,12 +223,14 @@ import { LocalizedRouteAnnouncer } from '../a11y/localized-route-announcer';
   `,
 })
 export class AppLayout {
-  protected readonly language = inject(LocalizedLanguage);
-  protected readonly announcer = inject(LocalizedRouteAnnouncer);
+  // Typed with the app's languages: `current()` is `'en' | 'de'`, and
+  // `set('fr')` would not compile.
+  protected readonly language = routing.injectLanguage();
+  protected readonly routeState = routing.injectRouteState();
   protected readonly paths = APP_PATHS;
 
   /** Full language names, in their own language, for the switch's a11y labels. */
-  protected readonly langNames: Record<string, string> = {
+  protected readonly langNames: Record<SupportedLanguage, string> = {
     en: 'English',
     de: 'Deutsch',
   };
@@ -238,7 +243,7 @@ export class AppLayout {
     { path: APP_PATHS.FEATURE.AUDIT, labelKey: 'nav.audit' },
   ];
 
-  onLanguageChange(language: string): void {
+  onLanguageChange(language: SupportedLanguage): void {
     this.language.set(language);
   }
 }

@@ -17,26 +17,28 @@
  * ---------------------------------------------------------------------------
  */
 
-import { isPlatformBrowser, Location } from '@angular/common';
 import {
   EnvironmentProviders,
   inject,
   makeEnvironmentProviders,
-  PLATFORM_ID,
   provideAppInitializer,
 } from '@angular/core';
 import { Route } from '@angular/router';
 
 import { assertUsableRoutingConfig, findRoutingConfigWarnings } from './config-validation';
-import { detectLanguageFromUrl } from './language-detection';
 import { LANGUAGE_ACTIVATOR, LanguageActivator } from './language-activator';
+import { PersistenceConfig } from './language-persistence';
 import { LocalizedLanguage } from './localized-language';
+import { LocalizedLinks, LocalizedLinksService } from './localized-links';
 import { createLocalizedSegmentMatcher } from './localized-route-matcher';
+import { LocalizedRouteState, LocalizedRouteStateService } from './localized-route-state';
 import {
+  LanguageChangeStrategy,
   LOCALIZED_ROUTING_CONFIG,
   LocalizedRoutingConfig,
   RouteSegmentDictionary,
 } from './localized-routing-config';
+import { refreshTitleOnLanguageChange } from './localized-title';
 import { I18N_TOKEN_DATA_KEY } from './localized-url-builder';
 import { LocalizedUrlService } from './localized-url.service';
 
@@ -55,12 +57,23 @@ export interface LocalizedRoutingSetup<
   readonly dictionary: TDictionary;
   /** Fallback language. Defaults to `supportedLanguages[0]`. */
   readonly defaultLanguage?: TLanguage;
-  /** Persist the active language (default `{ key: 'ngx-i18n-routes:lang' }`). */
-  readonly persistence?: LocalizedRoutingConfig<TLanguage>['persistence'];
+  /**
+   * Where the visitor's choice is remembered: `{ key }` for `localStorage`
+   * (default `{ key: 'ngx-i18n-routes:lang' }`), `cookiePersistence()` for a
+   * cookie the server can read, a factory for your own, or `false` for none.
+   */
+  readonly persistence?: PersistenceConfig;
+  /**
+   * On a first visit to a URL that names no language (`/`, say), start in the
+   * language the visitor's browser prefers: `navigator.languages` in the
+   * browser, the `Accept-Language` header on the server. Default `true`; pass
+   * `false` to always start such a visit in `defaultLanguage`.
+   */
+  readonly browserLanguageFallback?: boolean;
   /** Keep `<html lang>` synced (default `true`). */
   readonly syncDocumentLang?: boolean;
   /** How a language switch is applied to the URL (default `'replace'`). */
-  readonly languageChangeStrategy?: LocalizedRoutingConfig<TLanguage>['languageChangeStrategy'];
+  readonly languageChangeStrategy?: LanguageChangeStrategy;
 }
 
 /** The bundle returned by {@link createLocalizedRouting}. */
@@ -75,6 +88,10 @@ export interface LocalizedRouting<
    * language. The token is written ONCE; the matcher and the `i18nToken` data
    * tag are derived. Any `data`/`children`/`loadComponent`/`loadChildren` you
    * pass are preserved.
+   *
+   * The route-data key `i18nToken` is reserved: the library writes the token
+   * there and reads it back to re-spell URLs, so a value of your own under that
+   * key is overwritten.
    */
   route(token: Extract<keyof TDictionary, string>, route?: Route): Route;
   /**
@@ -83,6 +100,30 @@ export interface LocalizedRouting<
    * {@link LanguageActivator} bridging your i18n library.
    */
   provide(activatorFactory: () => LanguageActivator<TLanguage>): EnvironmentProviders;
+  /**
+   * Injects the active-language store, typed with the configured languages:
+   * `current()` is the language union and `set('fr')` does not compile when
+   * `'fr'` is not one of `supportedLanguages`. Call it where `inject()` is
+   * allowed (a field initializer, a constructor, a provider factory).
+   *
+   * It is the same instance `inject(LocalizedLanguage)` returns; only the type
+   * is narrower.
+   */
+  injectLanguage(): LocalizedLanguage<TLanguage>;
+  /**
+   * Injects the link builder for code: `commands('users', 'detail', 42)` gives
+   * router commands in the active language, with the token names checked
+   * against the dictionary, and `currentUrlIn('de')` gives the current page in
+   * another language. Call it where `inject()` is allowed.
+   */
+  injectLinks(): LocalizedLinks<Extract<keyof TDictionary, string>, TLanguage>;
+  /**
+   * Injects the active route, in canonical tokens: `activeTokens()` is
+   * `['users', 'detail']` on that page in any language, and
+   * `isActive('users')` drives navigation highlighting that survives a
+   * language switch. Call it where `inject()` is allowed.
+   */
+  injectRouteState(): LocalizedRouteState<Extract<keyof TDictionary, string>>;
 }
 
 /**
@@ -105,6 +146,7 @@ export function createLocalizedRouting<
     defaultLanguage: setup.defaultLanguage ?? setup.supportedLanguages[0],
     dictionary: setup.dictionary,
     persistence: setup.persistence ?? { key: 'ngx-i18n-routes:lang' },
+    browserLanguageFallback: setup.browserLanguageFallback ?? true,
     syncDocumentLang: setup.syncDocumentLang ?? true,
     languageChangeStrategy: setup.languageChangeStrategy ?? 'replace',
   };
@@ -130,31 +172,34 @@ export function createLocalizedRouting<
     };
   }
 
-  function provide(
-    activatorFactory: () => LanguageActivator<TLanguage>,
-  ): EnvironmentProviders {
+  function provide(activatorFactory: () => LanguageActivator<TLanguage>): EnvironmentProviders {
     return makeEnvironmentProviders([
       { provide: LOCALIZED_ROUTING_CONFIG, useValue: config },
       { provide: LANGUAGE_ACTIVATOR, useFactory: activatorFactory },
       provideAppInitializer(() => {
-        const language = inject(LocalizedLanguage);
-        const urlService = inject(LocalizedUrlService);
-        const runningInBrowser = isPlatformBrowser(inject(PLATFORM_ID));
-
-        // Detect the entry URL's language (server falls back to the default).
-        // Read it through Angular's Location, not `window.location`: that is
-        // the path as the router sees it, with the base href removed and, under
-        // hash routing, taken from the hash.
-        const entryPath = runningInBrowser ? inject(Location).path() : '/';
-        const initial = detectLanguageFromUrl(entryPath, config);
-
-        // Seed (persisted wins over URL) + activate before first paint, then
-        // start keeping the address bar in sync.
-        language.seed(initial);
-        urlService.startSynchronizingUrlWithLanguage();
+        // Creating the store resolves and activates the starting language, so
+        // it is in place before the first paint. Then start keeping the address
+        // bar and the page title in step with it.
+        inject(LocalizedLanguage);
+        inject(LocalizedUrlService).startSynchronizingUrlWithLanguage();
+        refreshTitleOnLanguageChange();
       }),
     ]);
   }
 
-  return { config, route, provide };
+  function injectLanguage(): LocalizedLanguage<TLanguage> {
+    return inject<LocalizedLanguage<TLanguage>>(LocalizedLanguage);
+  }
+
+  function injectLinks(): LocalizedLinks<Extract<keyof TDictionary, string>, TLanguage> {
+    return inject(LocalizedLinksService);
+  }
+
+  function injectRouteState(): LocalizedRouteState<Extract<keyof TDictionary, string>> {
+    return inject<LocalizedRouteStateService<Extract<keyof TDictionary, string>>>(
+      LocalizedRouteStateService,
+    );
+  }
+
+  return { config, route, provide, injectLanguage, injectLinks, injectRouteState };
 }

@@ -1,3 +1,4 @@
+import { MOCK_PLATFORM_LOCATION_CONFIG } from '@angular/common/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,11 +21,20 @@ const persistedConfig: LocalizedRoutingConfig<L> = {
   persistence: { key: STORAGE_KEY },
 };
 
-function setup(config: LocalizedRoutingConfig<L> = baseConfig, activator = vi.fn()) {
+/**
+ * Creates the store the way the app does at startup: `entryUrl` is what the
+ * address bar shows when the app loads.
+ */
+function setup(config: LocalizedRoutingConfig<L> = baseConfig, entryUrl = '/') {
+  const activator = vi.fn();
   TestBed.configureTestingModule({
     providers: [
       { provide: LOCALIZED_ROUTING_CONFIG, useValue: config },
       { provide: LANGUAGE_ACTIVATOR, useValue: activator },
+      {
+        provide: MOCK_PLATFORM_LOCATION_CONFIG,
+        useValue: { startUrl: `http://_empty_${entryUrl}` },
+      },
     ],
   });
   return { store: TestBed.inject(LocalizedLanguage), activator };
@@ -33,8 +43,20 @@ function setup(config: LocalizedRoutingConfig<L> = baseConfig, activator = vi.fn
 describe('LocalizedLanguage', () => {
   beforeEach(() => localStorage.clear());
 
-  it('defaults to the configured default language', () => {
-    expect(setup().store.current()).toBe('en');
+  describe('at startup', () => {
+    it('starts in the default language when the entry URL names none', () => {
+      expect(setup().store.current()).toBe('en');
+    });
+
+    it('starts in the language the entry URL is written in', () => {
+      expect(setup(baseConfig, '/benutzer').store.current()).toBe('de');
+    });
+
+    it('activates the starting language, once', () => {
+      const { activator } = setup(baseConfig, '/benutzer');
+
+      expect(activator.mock.calls).toEqual([['de']]);
+    });
   });
 
   it('set() updates the signal synchronously, before it activates and emits', () => {
@@ -54,37 +76,24 @@ describe('LocalizedLanguage', () => {
 
   it('set() ignores no-ops and normalizes unsupported languages to the default', () => {
     const { store, activator } = setup();
+    activator.mockClear(); // the starting language was activated at startup
     store.set('en'); // already active
     store.set('fr' as L); // unsupported → default 'en' → still a no-op
     expect(activator).not.toHaveBeenCalled();
     expect(store.current()).toBe('en');
   });
 
-  it('seed(): the URL language wins when nothing is stored, without emitting changes', () => {
-    const { store } = setup();
-    const emitted: string[] = [];
-    store.changes.subscribe((l) => emitted.push(l));
-
-    store.seed('de');
-
-    expect(store.current()).toBe('de');
-    expect(emitted).toEqual([]); // boot is not a user-driven change
-  });
-
   describe('remembering the choice', () => {
-    it('seed(): a stored choice wins over the URL', () => {
+    it('a stored choice wins over the entry URL', () => {
       localStorage.setItem(STORAGE_KEY, 'de');
-      const { store } = setup(persistedConfig);
 
-      store.seed('en'); // URL says 'en', storage says 'de'
+      const { store } = setup(persistedConfig, '/users'); // URL says 'en', storage says 'de'
 
       expect(store.current()).toBe('de');
     });
 
-    it('seed(): a first visit stores nothing, the visitor has not chosen yet', () => {
-      const { store } = setup(persistedConfig);
-
-      store.seed('de'); // language detected from the entry URL
+    it('a first visit stores nothing, the visitor has not chosen yet', () => {
+      const { store } = setup(persistedConfig, '/benutzer'); // language taken from the entry URL
 
       expect(store.current()).toBe('de');
       expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
@@ -99,8 +108,8 @@ describe('LocalizedLanguage', () => {
     });
 
     it('set() stores the active language too, without activating or emitting again', () => {
-      const { store, activator } = setup(persistedConfig);
-      store.seed('de'); // arrived on a German link; nothing stored yet
+      // Arrived on a German link; nothing is stored yet.
+      const { store, activator } = setup(persistedConfig, '/benutzer');
       activator.mockClear();
       const emitted: string[] = [];
       store.changes.subscribe((l) => emitted.push(l));
@@ -134,11 +143,10 @@ describe('LocalizedLanguage', () => {
       expect(setup(persistedConfig).store.current()).toBe('en');
     });
 
-    it('seed() still applies and activates the URL language when reading throws', () => {
+    it('still starts in the entry URL language, and activates it, when reading throws', () => {
       vi.spyOn(Storage.prototype, 'getItem').mockImplementation(denied);
-      const { store, activator } = setup(persistedConfig);
 
-      store.seed('de');
+      const { store, activator } = setup(persistedConfig, '/benutzer');
 
       expect(store.current()).toBe('de');
       expect(activator).toHaveBeenCalledWith('de');
@@ -161,26 +169,17 @@ describe('LocalizedLanguage', () => {
   describe('<html lang> sync', () => {
     beforeEach(() => (document.documentElement.lang = ''));
 
-    it('reflects the initial language onto <html lang> on first run', () => {
-      setup();
+    it('reflects the starting language onto <html lang>', () => {
+      setup(baseConfig, '/benutzer');
       TestBed.tick(); // flush the sync effect
 
-      expect(document.documentElement.lang).toBe('en');
+      expect(document.documentElement.lang).toBe('de');
     });
 
     it('updates <html lang> when the language changes via set()', () => {
       const { store } = setup();
 
       store.set('de');
-      TestBed.tick();
-
-      expect(document.documentElement.lang).toBe('de');
-    });
-
-    it('reflects a seeded (boot-time) language onto <html lang>', () => {
-      const { store } = setup();
-
-      store.seed('de');
       TestBed.tick();
 
       expect(document.documentElement.lang).toBe('de');
@@ -194,6 +193,58 @@ describe('LocalizedLanguage', () => {
       TestBed.tick();
 
       expect(document.documentElement.lang).toBe('xx');
+    });
+  });
+
+  describe("the browser's languages, when neither storage nor the entry URL names one", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    /** Makes this browser report the given list of preferred languages. */
+    const browserPrefers = (...languages: string[]) =>
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(languages);
+
+    it('starts a first visit to "/" in the visitor\'s language', () => {
+      browserPrefers('de-AT', 'de', 'en');
+
+      const { store, activator } = setup(persistedConfig, '/');
+
+      expect(store.current()).toBe('de');
+      expect(activator.mock.calls).toEqual([['de']]);
+    });
+
+    it('does not store the browser language: it is not a choice', () => {
+      browserPrefers('de');
+
+      setup(persistedConfig, '/');
+
+      expect(localStorage.length).toBe(0);
+    });
+
+    it('gives way to the language of the entry URL', () => {
+      browserPrefers('de');
+
+      expect(setup(persistedConfig, '/users').store.current()).toBe('en');
+    });
+
+    it('gives way to a stored choice', () => {
+      browserPrefers('de');
+      localStorage.setItem(STORAGE_KEY, 'en');
+
+      expect(setup(persistedConfig, '/').store.current()).toBe('en');
+    });
+
+    it('falls back to the default language when the browser prefers none of ours', () => {
+      browserPrefers('fr-FR', 'fr');
+
+      expect(setup({ ...baseConfig, defaultLanguage: 'de' }, '/').store.current()).toBe('de');
+    });
+
+    it('is skipped when browserLanguageFallback is off', () => {
+      browserPrefers('de');
+
+      const { store } = setup({ ...baseConfig, browserLanguageFallback: false }, '/');
+
+      expect(store.current()).toBe('en');
     });
   });
 });

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LANGUAGE_ACTIVATOR } from './language-activator';
 import { LocalizedLanguage } from './localized-language';
@@ -12,6 +12,12 @@ const baseConfig: LocalizedRoutingConfig<L> = {
   defaultLanguage: 'en',
   dictionary: { users: { en: 'users', de: 'benutzer' } },
   persistence: false,
+};
+
+const STORAGE_KEY = 'ngx-i18n-routes:lang';
+const persistedConfig: LocalizedRoutingConfig<L> = {
+  ...baseConfig,
+  persistence: { key: STORAGE_KEY },
 };
 
 function setup(config: LocalizedRoutingConfig<L> = baseConfig, activator = vi.fn()) {
@@ -72,6 +78,52 @@ describe('LocalizedLanguage', () => {
     store.seed('en'); // URL says 'en', storage says 'de'
 
     expect(store.current()).toBe('de');
+  });
+
+  describe('with a storage that throws', () => {
+    const denied = () => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('starts in the default language when the stored choice cannot be read', () => {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(denied);
+
+      expect(setup(persistedConfig).store.current()).toBe('en');
+    });
+
+    it('seed() still applies and activates the URL language when reading throws', () => {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(denied);
+      const { store, activator } = setup(persistedConfig);
+
+      store.seed('de');
+
+      expect(store.current()).toBe('de');
+      expect(activator).toHaveBeenCalledWith('de');
+    });
+
+    it('seed() still activates the language when writing throws', () => {
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied);
+      const { store, activator } = setup(persistedConfig);
+
+      expect(() => store.seed('de')).not.toThrow();
+
+      expect(activator).toHaveBeenCalledWith('de');
+    });
+
+    it('set() still switches, activates and emits when writing throws', () => {
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied);
+      const { store, activator } = setup(persistedConfig);
+      const emitted: string[] = [];
+      store.changes.subscribe((l) => emitted.push(l));
+
+      expect(() => store.set('de')).not.toThrow();
+
+      expect(store.current()).toBe('de');
+      expect(activator).toHaveBeenCalledWith('de');
+      expect(emitted).toEqual(['de']);
+    });
   });
 
   describe('<html lang> sync', () => {

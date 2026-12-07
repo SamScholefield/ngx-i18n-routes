@@ -94,28 +94,38 @@ export class LocalizedLanguage {
     this.activate(resolved);
   }
 
+  /**
+   * The stored language, or `null` when nothing usable is stored. Storage can
+   * be missing, blocked by policy or throw on access; all of those read as
+   * "nothing stored".
+   */
   private readStored(): string | null {
     if (!this.runningInBrowser || this.storageKey === null) {
       return null;
     }
-    const value = this.storage?.getItem(this.storageKey) ?? null;
+    let value: string | null;
+    try {
+      value = this.document.defaultView?.localStorage?.getItem(this.storageKey) ?? null;
+    } catch {
+      return null;
+    }
     const supported = this.config.supportedLanguages as readonly string[];
     return value !== null && supported.includes(value) ? value : null;
   }
 
+  /**
+   * Stores the language. A storage that is full, blocked or missing must never
+   * break a language switch, so a failed write is dropped: the choice then
+   * simply lasts for this page load only.
+   */
   private persist(language: string): void {
     if (!this.runningInBrowser || this.storageKey === null) {
       return;
     }
-    this.storage?.setItem(this.storageKey, language);
-  }
-
-  private get storage(): Storage | null {
     try {
-      return this.document.defaultView?.localStorage ?? null;
+      this.document.defaultView?.localStorage?.setItem(this.storageKey, language);
     } catch {
-      // Access can throw (e.g. privacy mode) — degrade to no persistence.
-      return null;
+      // Not stored; nothing else to do.
     }
   }
 }

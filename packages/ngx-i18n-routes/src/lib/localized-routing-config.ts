@@ -70,8 +70,9 @@ export type LanguageChangeStrategy = 'replace' | 'navigate';
  *
  * Consumers don't build this by hand — {@link createLocalizedRouting} produces
  * it from the simpler setup object (filling `defaultLanguage`, `persistence`
- * and `syncDocumentLang` defaults). It is exported for advanced/manual wiring
- * and for the DI token's type.
+ * and `syncDocumentLang` defaults) and returns it as `routing.config`. Its
+ * type is public because that value is: pass it to `detectLanguageFromUrl`,
+ * for example.
  */
 export interface LocalizedRoutingConfig<TLanguage extends string = string> {
   /** Every language the application can render routes in. */

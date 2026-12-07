@@ -46,8 +46,9 @@ A consumer declares, per path level, how a route segment is spelled in each lang
   `provideZonelessChangeDetection()` or classic zone.js.
 - **Cheap.** Route matching is an `O(1)` set lookup; switching language and navigating do a single
   URL rebuild each; there are no timers, watchers, or polling. Under zoneless the link pipe only runs
-  when a view is actually checked. The shipped bundle is ~11 kB gzipped, tree-shaken further by what
-  you import.
+  when a view is actually checked. The code is about 7 kB gzipped once your build has stripped its
+  comments (the published file, documentation comments included, is about 21 kB gzipped), and
+  tree-shaking drops what you do not import.
 - **Any location strategy.** The URL is read and written through Angular's `Location`, so hash
   routing (`withHashLocation()`) and an app served from a sub-path (`<base href="/app/">`) behave the
   same as an app at the root.
@@ -689,11 +690,42 @@ The link builder for code. See [Link to localized routes](#5-link-to-localized-r
 | `commands(...parts)` | `(...parts: LocalizedLinkPart<Token>[]) => unknown[]` | Router commands for an absolute link in the active language. Bare strings must be dictionary tokens; numbers, `routeParam()` values and router objects are written as they are. |
 | `currentUrlIn(language)` | `(language: TLanguage) => UrlTree` | The current page spelled in another language, keeping parameters, query string and fragment. |
 
-### Low-level exports
+### `detectLanguageFromUrl(path, config)`
 
-Most apps only need `createLocalizedRouting`, `LocalizedLanguage`, `LocalizedRoutePipe`, and the
-`RouteSegmentDictionary` type. For bespoke wiring these building blocks are also public:
-`createLocalizedSegmentMatcher`, `detectLanguageFromUrl`, `normalizeLanguage`, `buildLocalizedUrlTree`,
-`I18N_TOKEN_DATA_KEY`, the dictionary helpers (`translateSegment`, `getAcceptedSpellings`,
-`isRouteSegmentToken`, `listRouteSegmentTokens`), `LocalizedUrlService`, the `LOCALIZED_ROUTING_CONFIG`
-and `LANGUAGE_ACTIVATOR` tokens, and the `LocalizedRoutingConfig` / `LanguageActivator` types.
+Returns the language a URL path is written in, or `config.defaultLanguage` when the URL names none
+(`/`, parameters only, or a tie). It looks at the URL only: no storage, no browser languages. Pass
+`routing.config`. Useful outside Angular's injection context, in a server redirect or a test, for
+example.
+
+```ts
+detectLanguageFromUrl('/benutzer/details/42', routing.config); // 'de'
+```
+
+### Everything the package exports
+
+The public API is deliberately small, and every name in it is a semver commitment.
+
+| export | kind | |
+|---|---|---|
+| `createLocalizedRouting` | function | The setup call. Returns the bundle: `config`, `route()`, `provide()`, `injectLanguage()`, `injectLinks()`, `injectRouteState()`. |
+| `LocalizedLanguage` | service | The active-language store: `current`, `supported`, `set()`, `changes`. |
+| `LocalizedRoutePipe` | pipe | `localizedRoute`, for `routerLink`. |
+| `routeParam` | function | Marks a link value as a parameter, never translated. |
+| `provideLocalizedRouteAnnouncer` | function | Opt-in route announcer. |
+| `cookiePersistence` | function | Cookie-backed persistence. |
+| `detectLanguageFromUrl` | function | URL-only language detection. |
+
+Types: `RouteSegmentDictionary`, `LocalizedRoutingSetup`, `LocalizedRouting`, `LocalizedRoutingConfig`,
+`LanguageActivator`, `LanguageChangeStrategy`, `PersistenceConfig`, `LanguagePersistence`,
+`CookiePersistenceOptions`, `LocalizedLinks`, `LocalizedLinkPart`, `RouteParam`, `LocalizedRouteState`,
+`LocalizedRouteAnnouncement`, `LocalizedRouteAnnouncerOptions`.
+
+Everything else is internal and can change in any release: the DI tokens, the route matcher, the URL
+builder and synchroniser, and the dictionary helpers are not exported. The exported surface is recorded
+in [`api-report/ngx-i18n-routes.api.md`](api-report/ngx-i18n-routes.api.md) and checked in CI, so it
+cannot change by accident.
+
+**Reserved route-data key: `i18nToken`.** `routing.route(token, route)` stores the token in the
+route's `data` under `i18nToken` and reads it back to re-spell URLs and to report the active tokens.
+You will see it in `ActivatedRoute.data`. Do not set that key yourself: a value passed to
+`routing.route()` under it is overwritten, and a value on a plain route would be taken for a token.

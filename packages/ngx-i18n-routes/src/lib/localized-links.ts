@@ -26,9 +26,15 @@ import { isRouteSegmentToken, translateSegment } from './route-segment-dictionar
 
 /**
  * A value that is written into a link exactly as it is, never translated.
- * Create one with {@link routeParam}.
+ * Create one with {@link routeParam}; an object that merely looks like one is
+ * not recognised.
  */
-export class RouteParam {
+export interface RouteParam {
+  readonly value: string | number;
+}
+
+/** What {@link routeParam} creates, and what the link code recognises. */
+class MarkedRouteParam implements RouteParam {
   constructor(readonly value: string | number) {}
 }
 
@@ -45,7 +51,7 @@ export class RouteParam {
  * links.commands('users', 'detail', routeParam(user.slug));
  */
 export function routeParam(value: string | number): RouteParam {
-  return new RouteParam(value);
+  return new MarkedRouteParam(value);
 }
 
 /**
@@ -110,7 +116,7 @@ export function localizeLinkParts(
     if (typeof part === 'string' && isRouteSegmentToken(part, dictionary)) {
       return translateSegment(part, language, dictionary);
     }
-    return part instanceof RouteParam ? part.value : part;
+    return part instanceof MarkedRouteParam ? part.value : part;
   });
   return ['/', ...commands];
 }

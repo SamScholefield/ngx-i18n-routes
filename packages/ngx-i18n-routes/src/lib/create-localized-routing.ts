@@ -33,6 +33,7 @@ import { LocalizedLinks, LocalizedLinksService } from './localized-links';
 import { createLocalizedSegmentMatcher } from './localized-route-matcher';
 import { LocalizedRouteState, LocalizedRouteStateService } from './localized-route-state';
 import {
+  LanguageChangeStrategy,
   LOCALIZED_ROUTING_CONFIG,
   LocalizedRoutingConfig,
   RouteSegmentDictionary,
@@ -72,7 +73,7 @@ export interface LocalizedRoutingSetup<
   /** Keep `<html lang>` synced (default `true`). */
   readonly syncDocumentLang?: boolean;
   /** How a language switch is applied to the URL (default `'replace'`). */
-  readonly languageChangeStrategy?: LocalizedRoutingConfig<TLanguage>['languageChangeStrategy'];
+  readonly languageChangeStrategy?: LanguageChangeStrategy;
 }
 
 /** The bundle returned by {@link createLocalizedRouting}. */
@@ -87,6 +88,10 @@ export interface LocalizedRouting<
    * language. The token is written ONCE; the matcher and the `i18nToken` data
    * tag are derived. Any `data`/`children`/`loadComponent`/`loadChildren` you
    * pass are preserved.
+   *
+   * The route-data key `i18nToken` is reserved: the library writes the token
+   * there and reads it back to re-spell URLs, so a value of your own under that
+   * key is overwritten.
    */
   route(token: Extract<keyof TDictionary, string>, route?: Route): Route;
   /**

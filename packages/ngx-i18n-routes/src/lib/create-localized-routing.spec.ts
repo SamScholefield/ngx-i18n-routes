@@ -57,8 +57,7 @@ describe('createLocalizedRouting', () => {
 
   it('route() derives a matcher that accepts any language spelling of the token', () => {
     const matcher = routing.route('users').matcher;
-    const match = (path: string) =>
-      matcher?.([{ path }] as never, null as never, null as never);
+    const match = (path: string) => matcher?.([{ path }] as never, null as never, null as never);
     expect(match('users')?.consumed.length).toBe(1); // canonical
     expect(match('benutzer')?.consumed.length).toBe(1); // German spelling
     expect(match('xyz')).toBeNull();

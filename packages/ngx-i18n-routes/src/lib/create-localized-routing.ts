@@ -17,18 +17,15 @@
  * ---------------------------------------------------------------------------
  */
 
-import { isPlatformBrowser, Location } from '@angular/common';
 import {
   EnvironmentProviders,
   inject,
   makeEnvironmentProviders,
-  PLATFORM_ID,
   provideAppInitializer,
 } from '@angular/core';
 import { Route } from '@angular/router';
 
 import { assertUsableRoutingConfig, findRoutingConfigWarnings } from './config-validation';
-import { detectLanguageFromUrl } from './language-detection';
 import { LANGUAGE_ACTIVATOR, LanguageActivator } from './language-activator';
 import { LocalizedLanguage } from './localized-language';
 import { createLocalizedSegmentMatcher } from './localized-route-matcher';
@@ -130,28 +127,16 @@ export function createLocalizedRouting<
     };
   }
 
-  function provide(
-    activatorFactory: () => LanguageActivator<TLanguage>,
-  ): EnvironmentProviders {
+  function provide(activatorFactory: () => LanguageActivator<TLanguage>): EnvironmentProviders {
     return makeEnvironmentProviders([
       { provide: LOCALIZED_ROUTING_CONFIG, useValue: config },
       { provide: LANGUAGE_ACTIVATOR, useFactory: activatorFactory },
       provideAppInitializer(() => {
-        const language = inject(LocalizedLanguage);
-        const urlService = inject(LocalizedUrlService);
-        const runningInBrowser = isPlatformBrowser(inject(PLATFORM_ID));
-
-        // Detect the entry URL's language (server falls back to the default).
-        // Read it through Angular's Location, not `window.location`: that is
-        // the path as the router sees it, with the base href removed and, under
-        // hash routing, taken from the hash.
-        const entryPath = runningInBrowser ? inject(Location).path() : '/';
-        const initial = detectLanguageFromUrl(entryPath, config);
-
-        // Seed (persisted wins over URL) + activate before first paint, then
-        // start keeping the address bar in sync.
-        language.seed(initial);
-        urlService.startSynchronizingUrlWithLanguage();
+        // Creating the store resolves and activates the starting language, so
+        // it is in place before the first paint. Then start keeping the address
+        // bar in step with it.
+        inject(LocalizedLanguage);
+        inject(LocalizedUrlService).startSynchronizingUrlWithLanguage();
       }),
     ]);
   }

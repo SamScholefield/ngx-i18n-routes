@@ -6,27 +6,33 @@
  *
  * It deliberately owns only the language *value*, never the consumer's i18n
  * setup (loaders, fallback, available languages, translation files stay theirs).
- * The flow is push-only: the user (or a deep link) sets the language here, which
+ * The flow is push-only: the user sets the language here, which
  *   1. updates a SIGNAL synchronously — so the impure pipe and the URL hot-swap
  *      re-spell with zero lag (this is why the library is the source of truth
  *      rather than reading e.g. ngx-translate's `currentLang`, which only
  *      updates after the translation JSON loads),
  *   2. persists it (unless disabled),
  *   3. calls the consumer's {@link LanguageActivator} to load/activate the text,
- *   4. emits on `changes` (only for user-driven changes — never on boot seed).
+ *   4. emits on `changes` (only for a switch, never for the starting language).
+ *
+ * The store works out the starting language itself when it is created (a
+ * stored choice first, then the language the entry URL is written in, then the
+ * default) and activates it, so it is right from the first read: there is no
+ * separate "initialise" step to call or to forget.
  *
  * `set()` is the single entry point; route every language change through it.
- * It is also the only writer of the stored choice: the boot-time `seed()` reads
- * storage but never writes it, so a language that merely came from the entry
- * URL is not remembered as if the visitor had chosen it.
+ * It is also the only writer of the stored choice: startup reads storage but
+ * never writes it, so a language that merely came from the entry URL is not
+ * remembered as if the visitor had chosen it.
  * ---------------------------------------------------------------------------
  */
 
-import { DOCUMENT, isPlatformBrowser } from '@angular/common';
+import { DOCUMENT, isPlatformBrowser, Location } from '@angular/common';
 import { effect, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 
 import { LANGUAGE_ACTIVATOR } from './language-activator';
+import { detectLanguageFromUrl } from './language-detection';
 import { LOCALIZED_ROUTING_CONFIG } from './localized-routing-config';
 import { normalizeLanguage } from './route-segment-dictionary';
 
@@ -37,6 +43,7 @@ export class LocalizedLanguage {
   private readonly config = inject(LOCALIZED_ROUTING_CONFIG);
   private readonly activate = inject(LANGUAGE_ACTIVATOR);
   private readonly document = inject(DOCUMENT);
+  private readonly location = inject(Location);
   private readonly runningInBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   /** Resolved storage key, or `null` when persistence is disabled. */
@@ -48,12 +55,15 @@ export class LocalizedLanguage {
   /** Every language the app supports (from config). */
   readonly supported: readonly string[] = this.config.supportedLanguages;
 
-  private readonly _current = signal<string>(this.readStored() ?? this.config.defaultLanguage);
+  private readonly _current = signal<string>(this.resolveStartingLanguage());
   /** The active language, synchronous source of truth. Read this anywhere. */
   readonly current = this._current.asReadonly();
 
   private readonly _changes = new Subject<string>();
-  /** Emits on every user-driven {@link set} (never on the boot-time seed). */
+  /**
+   * Emits on every {@link set} that changes the language. The starting
+   * language is not a change and is never emitted.
+   */
   readonly changes: Observable<string> = this._changes.asObservable();
 
   // Accessibility: keep <html lang> in step with the active language so
@@ -64,6 +74,11 @@ export class LocalizedLanguage {
       this.document.documentElement.lang = language;
     }
   });
+
+  constructor() {
+    // Tell the consumer's i18n library which language the app starts in.
+    this.activate(this._current());
+  }
 
   /**
    * Switch the active language. The single entry point for language changes.
@@ -85,19 +100,21 @@ export class LocalizedLanguage {
   }
 
   /**
-   * Seed the initial language at startup (called once by the app initializer
-   * with the URL-detected language). A persisted choice wins over the URL, and
-   * the URL wins over the default. Nothing is stored here: only {@link set}
-   * records a choice. Deliberately does NOT emit on {@link changes} — boot is
-   * not a user change, and emitting would make the URL service rewrite the
-   * address bar before the first navigation completes.
+   * The language the app starts in: a stored choice wins over the entry URL,
+   * and the entry URL wins over the default. Nothing is stored here, since only
+   * {@link set} records a choice.
+   *
+   * The entry URL is read through Angular's `Location`, not `window.location`:
+   * that is the path as the router sees it, with the base href removed and,
+   * under hash routing, taken from the hash.
    */
-  seed(initialFromUrl: string): void {
-    const resolved = normalizeLanguage(this.readStored() ?? initialFromUrl, this.config);
-    if (resolved !== this._current()) {
-      this._current.set(resolved);
+  private resolveStartingLanguage(): string {
+    const stored = this.readStored();
+    if (stored !== null) {
+      return stored;
     }
-    this.activate(resolved);
+    const entryPath = this.runningInBrowser ? this.location.path() : '/';
+    return detectLanguageFromUrl(entryPath, this.config);
   }
 
   /**

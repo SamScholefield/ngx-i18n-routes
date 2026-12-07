@@ -12,6 +12,8 @@ export default [
         'error',
         {
           ignoredFiles: ['{projectRoot}/eslint.config.{js,cjs,mjs,ts,cts,mts}'],
+          // Required by the Angular Package Format even when no helper is emitted.
+          ignoredDependencies: ['tslib'],
         },
       ],
     },

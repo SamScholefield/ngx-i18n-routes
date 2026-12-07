@@ -4,14 +4,31 @@
   "projectType": "application",
   "sourceRoot": "apps/test-app/src",
   "prefix": "app",
+  "implicitDependencies": ["ngx-i18n-routes"],
   "generators": {
     "@schematics/angular:component": {
       "style": "scss"
     }
   },
   "targets": {
+    "install-lib": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        {
+          "projects": ["ngx-i18n-routes"],
+          "target": "build"
+        }
+      ],
+      "options": {
+        "command": "node tools/install-packed-lib.mjs",
+        "cwd": "{workspaceRoot}"
+      },
+      "cache": false,
+      "parallelism": false
+    },
     "build": {
       "executor": "@angular/build:application",
+      "dependsOn": ["^build", "install-lib"],
       "options": {
         "browser": "apps/test-app/src/main.ts",
         "polyfills": [],
@@ -57,6 +74,7 @@
     },
     "serve": {
       "executor": "@angular/build:dev-server",
+      "dependsOn": ["install-lib"],
       "configurations": {
         "production": {
           "buildTarget": "test-app:build:production"
@@ -68,7 +86,11 @@
       "defaultConfiguration": "development"
     },
     "test": {
-      "executor": "@angular/build:unit-test"
+      "executor": "@angular/build:unit-test",
+      "dependsOn": ["install-lib"]
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
     }
   }
 }

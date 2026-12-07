@@ -31,21 +31,28 @@ apps/
 
 ## The install check
 
-`test-app` deliberately resolves `ngx-i18n-routes` from **node_modules** (a
-packed tarball installed via a `file:` dependency), not from a source path
-alias — so building/serving the app genuinely verifies the published artifact:
-the `exports` map, peer deps, and FESM output.
+`test-app` deliberately resolves `ngx-i18n-routes` from **node_modules**, not from a
+source path alias — so building or serving the app genuinely verifies the published
+artifact: the `exports` map, peer deps, and FESM output.
 
-After changing library code, refresh the installed tarball:
+It is automatic. `build`, `serve` and `test` of `test-app` depend on the `install-lib`
+target, which builds the library, packs it, and installs the tarball with
+`npm install --no-save` ([tools/install-packed-lib.mjs](tools/install-packed-lib.mjs)).
+There is nothing to run by hand — on a fresh clone, or after changing library code:
 
 ```bash
-nx build ngx-i18n-routes
-(cd dist/packages/ngx-i18n-routes && npm pack)
-npm install ./dist/packages/ngx-i18n-routes/ngx-i18n-routes-0.0.1.tgz
+npm ci
+nx serve test-app   # builds, packs and installs the library first
 ```
 
-Note: a fresh clone must run these once before `nx build test-app`, because the
-tarball lives under the gitignored `dist/`.
+Because the install is unsaved, `package.json` and `package-lock.json` never reference a
+locally built tarball, which is what keeps `npm ci` working on a fresh clone. Two things
+follow from that:
+
+- A plain `npm install` prunes the unsaved package. The next `nx build`, `serve` or `test`
+  of `test-app` puts it back.
+- The step is skipped when the installed copy already matches the build output. To run it
+  on its own: `nx run test-app:install-lib`.
 
 For inner-loop library development you can temporarily point a
 `tsconfig.base.json` path alias (`"ngx-i18n-routes": ["packages/ngx-i18n-routes/src/index.ts"]`)
@@ -60,7 +67,7 @@ nx test ngx-i18n-routes    # library unit tests (vitest)
 nx serve test-app          # run the demo at http://localhost:4200
 nx build test-app          # production build (→ dist/apps/test-app)
 nx test test-app           # app tests
-nx run-many -t build,test  # everything
+nx run-many -t lint,test,build  # everything (this is what CI runs)
 ```
 
 Try it: serve the app, deep-link `http://localhost:4200/benutzer/alle` — it

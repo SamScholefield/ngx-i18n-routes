@@ -428,6 +428,9 @@ applied, and with it what the **router** sees:
     it fails.
   - The re-spelling is attempted once per navigation. If a redirect of your own sends the re-spelled
     URL somewhere else, or a guard rejects it, the library leaves things there rather than try again.
+  - If the re-spelling fails with an error (a guard or resolver throws), the error goes to your
+    `ErrorHandler`, as it does for a failed `routerLink` navigation, and the router emits its usual
+    `NavigationError`. The URL stays as it was.
 
 ### Which language the app starts in
 

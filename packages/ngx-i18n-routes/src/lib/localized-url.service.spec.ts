@@ -1,6 +1,6 @@
 import { Location } from '@angular/common';
 import { MOCK_PLATFORM_LOCATION_CONFIG } from '@angular/common/testing';
-import { Component } from '@angular/core';
+import { Component, ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   NavigationEnd,
@@ -97,6 +97,30 @@ async function boot(options: BootOptions) {
     location: TestBed.inject(Location),
     language: TestBed.inject(LocalizedLanguage),
   };
+}
+
+/**
+ * Records promise rejections that nothing handled, as the runtime reports
+ * them, until `stop()` is called.
+ */
+function watchUnhandledRejections() {
+  // The tests run in Node.js, whose types this project does not load.
+  type Listener = (reason: unknown) => void;
+  const runtime = (
+    globalThis as unknown as {
+      process: Record<'on' | 'off', (event: 'unhandledRejection', listener: Listener) => void>;
+    }
+  ).process;
+
+  const reasons: unknown[] = [];
+  const record: Listener = (reason) => reasons.push(reason);
+  runtime.on('unhandledRejection', record);
+  return { reasons, stop: () => runtime.off('unhandledRejection', record) };
+}
+
+/** Resolves in a later task: by then the runtime has reported what the current one left unhandled. */
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve));
 }
 
 describe('LocalizedUrlService', () => {
@@ -421,6 +445,63 @@ describe('LocalizedUrlService', () => {
       expect(navigationsStarted).toBe(1); // one attempt to re-spell, not repeated
       expect(router.url).toBe('/users/all');
       expect(location.path()).toBe('/users/all');
+    });
+  });
+
+  // The app does not start the re-spelling navigation and holds no promise for
+  // it, so the library has to deal with its failure.
+  describe("under 'navigate', a re-spelling that fails with an error", () => {
+    const failure = new Error('resolver failed');
+    const failing = () => {
+      throw failure;
+    };
+
+    it("goes to the app's ErrorHandler, not to an unhandled rejection, after a language switch", async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+        // A route of the app's own takes the German URL, and its resolver fails.
+        routesFirst: [{ path: 'benutzer/alle', resolve: { data: failing }, component: Page }],
+      });
+      const handleError = vi
+        .spyOn(TestBed.inject(ErrorHandler), 'handleError')
+        .mockImplementation(() => undefined);
+      const unhandled = watchUnhandledRejections();
+
+      language.set('de');
+      await settled(router);
+      await nextTask();
+      unhandled.stop();
+
+      expect(unhandled.reasons).toEqual([]);
+      expect(handleError).toHaveBeenCalledExactlyOnceWith(failure);
+      // The visitor stays on the page, in its old spelling.
+      expect(router.url).toBe('/users/all');
+      expect(location.path()).toBe('/users/all');
+    });
+
+    it('goes there too when the re-spelling follows a navigation', async () => {
+      const { router, location } = await boot({
+        startUrl: '/',
+        strategy: 'navigate',
+        // English is active, so a German link is re-spelled to /users/all,
+        // which a route of the app's own takes, and its resolver fails.
+        routesFirst: [{ path: 'users/all', resolve: { data: failing }, component: Page }],
+      });
+      const handleError = vi
+        .spyOn(TestBed.inject(ErrorHandler), 'handleError')
+        .mockImplementation(() => undefined);
+      const unhandled = watchUnhandledRejections();
+
+      await router.navigateByUrl('/benutzer/alle');
+      await settled(router);
+      await nextTask();
+      unhandled.stop();
+
+      expect(unhandled.reasons).toEqual([]);
+      expect(handleError).toHaveBeenCalledExactlyOnceWith(failure);
+      expect(router.url).toBe('/benutzer/alle');
+      expect(location.path()).toBe('/benutzer/alle');
     });
   });
 });

@@ -45,7 +45,7 @@
  */
 
 import { isPlatformBrowser, Location } from '@angular/common';
-import { DestroyRef, inject, Injectable, PLATFORM_ID } from '@angular/core';
+import { DestroyRef, ErrorHandler, inject, Injectable, PLATFORM_ID } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   NavigationCancel,
@@ -71,6 +71,7 @@ export class LocalizedUrlService {
   private readonly language = inject(LocalizedLanguage);
   private readonly config = inject(LOCALIZED_ROUTING_CONFIG);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly errorHandler = inject(ErrorHandler);
   private readonly runningInBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   /**
@@ -223,6 +224,11 @@ export class LocalizedUrlService {
    *
    * Does nothing when the router is already on that URL.
    *
+   * If the navigation fails with an error, the error goes to the application's
+   * `ErrorHandler`, the way the router reports a failed `routerLink`
+   * navigation: the application did not start this one and holds no promise
+   * it could catch. The URL then stays as it was.
+   *
    * @param targetLanguage - The language to spell the URL in.
    */
   private navigateToLocalizedUrl(targetLanguage: string): void {
@@ -238,12 +244,15 @@ export class LocalizedUrlService {
     // replaceUrl keeps it in place: Back does not undo the re-spelling.
     const attempt = { language: targetLanguage };
     this.respelling = attempt;
-    void this.router.navigateByUrl(localizedTree, { replaceUrl: true }).finally(() => {
-      // Unless a newer re-spelling has taken over in the meantime.
-      if (this.respelling === attempt) {
-        this.respelling = null;
-      }
-    });
+    void this.router
+      .navigateByUrl(localizedTree, { replaceUrl: true })
+      .finally(() => {
+        // Unless a newer re-spelling has taken over in the meantime.
+        if (this.respelling === attempt) {
+          this.respelling = null;
+        }
+      })
+      .catch((error: unknown) => this.errorHandler.handleError(error));
   }
 
   /**

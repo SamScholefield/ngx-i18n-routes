@@ -35,8 +35,14 @@ jobs:
       - name: Lint
         run: npx nx run-many -t lint
 
-      - name: Unit tests
-        run: npx nx run-many -t test
+      # The library's tests run with coverage and fail below the thresholds set in
+      # its project.json. The demo app has no such configuration and runs as usual.
+      - name: Unit tests with coverage
+        run: npx nx run-many -t test -c coverage
+
+      - name: Report coverage
+        if: ${{ !cancelled() }}
+        run: node tools/coverage-summary.mjs >> "$GITHUB_STEP_SUMMARY"
 
       # Building the demo app is the install check: it packs the library and installs
       # the tarball into node_modules before compiling against it.

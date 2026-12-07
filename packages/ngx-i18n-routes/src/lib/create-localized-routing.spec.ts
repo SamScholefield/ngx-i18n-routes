@@ -87,6 +87,34 @@ describe('createLocalizedRouting', () => {
     expect(match('xyz')).toBeNull();
   });
 
+  describe('token names', () => {
+    it('are the only strings route() accepts', () => {
+      expectTypeOf(routing.route).parameter(0).toEqualTypeOf<'users' | 'detail'>();
+      // @ts-expect-error 'usres' is not a token of the dictionary
+      routing.route('usres');
+    });
+
+    it('stay exact for a dictionary passed inline', () => {
+      const inline = createLocalizedRouting({
+        supportedLanguages: ['en', 'de'],
+        dictionary: { home: { en: 'home', de: 'start' } },
+      });
+
+      expectTypeOf(inline.route).parameter(0).toEqualTypeOf<'home'>();
+    });
+
+    it('are widened to any string by an annotated dictionary, as the README warns', () => {
+      const annotated: RouteSegmentDictionary<'en' | 'de'> = dictionary;
+      const widened = createLocalizedRouting({
+        supportedLanguages: ['en', 'de'],
+        dictionary: annotated,
+      });
+
+      // Nothing checks the token any more: a misspelling compiles.
+      expectTypeOf(widened.route).parameter(0).toEqualTypeOf<string>();
+    });
+  });
+
   describe('injectLanguage()', () => {
     beforeEach(() => {
       localStorage.clear();

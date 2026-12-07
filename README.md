@@ -66,6 +66,7 @@ purpose.
 ```bash
 nx build ngx-i18n-routes   # build the library (ng-packagr → dist/packages/...)
 nx test ngx-i18n-routes    # library unit tests (vitest)
+nx test ngx-i18n-routes -c coverage  # the same, with coverage and its thresholds (CI runs this)
 nx serve test-app          # run the demo at http://localhost:4200
 nx build test-app          # production build (→ dist/apps/test-app)
 nx test test-app           # app tests
@@ -81,6 +82,17 @@ each export by name, and [the API report](packages/ngx-i18n-routes/api-report/ng
 records the exported names and their signatures, generated from the built type definitions by
 [tools/api-report.mjs](tools/api-report.mjs). CI fails when a build's surface differs from the
 committed report, so a change to the public API always arrives as a reviewed diff of that file.
+
+## Tests that guard types and coverage
+
+- **Types.** The test build type-checks the spec files, so the type tests in them
+  (`expectTypeOf`, `// @ts-expect-error`) fail the test run like any other test. They cover the
+  token names `routing.route()` accepts, the language union on the store, and what an annotated
+  dictionary gives up.
+- **Coverage.** `nx test ngx-i18n-routes -c coverage` measures coverage of the library (the test
+  support in `src/testing` is left out) and fails below the thresholds in
+  `packages/ngx-i18n-routes/project.json`. It writes an HTML report to `coverage/ngx-i18n-routes/`.
+  Only code a test imports is measured: a new file that no test touches does not lower the figure.
 
 Try it: serve the app, deep-link `http://localhost:4200/benutzer/alle` — it
 renders the Users list in German; switch EN ↔ DE in the header and watch the URL

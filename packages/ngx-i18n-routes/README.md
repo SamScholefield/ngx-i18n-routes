@@ -224,19 +224,32 @@ that made it:
 
 #### `languageChangeStrategy`: `'replace'` vs `'navigate'`
 
-Switching language re-spells the current URL. How that's applied changes what the **router** sees:
+The library re-spells the URL at two moments: when the language is switched, and after any navigation
+that lands on a URL written in another language. The second happens with a deep link in one language
+while another is stored, with Back or Forward into an older history entry, and with a programmatic
+`router.navigate(['/users'])` that uses canonical tokens. The strategy decides how the re-spelling is
+applied, and with it what the **router** sees:
 
 - **`'replace'` (default).** The address bar is rewritten in place via `Location.replaceState` — no
-  navigation, nothing re-runs, history preserved. It's the cheapest option, but because no navigation
-  occurs, **`Router.url`, `ActivatedRoute` (`url`/`params`/`data`), `routerLinkActive`, guards,
-  resolvers, and route `title` do not update on a switch** until the next real navigation. Drive any
-  language-reactive UI from `LocalizedLanguage` (its `current` signal / `changes`) rather than the
-  route.
-- **`'navigate'`.** The library navigates to the re-spelled URL with `replaceUrl: true`, so the router
-  re-runs: **`Router.url` / `ActivatedRoute.url` / `routerLinkActive` stay consistent**. Resolver
-  refetch and component rebuild still follow your `runGuardsAndResolvers` and `RouteReuseStrategy` —
-  since the spelling change isn't a *param* change, add `runGuardsAndResolvers: 'always'` on routes
-  whose resolvers should re-run per language. Note guards re-run on every switch.
+  navigation, nothing re-runs, history preserved. It's the cheapest option.
+  - **Guaranteed:** the address bar is always spelled in the active language.
+  - **Not guaranteed:** that the router agrees with the bar. Because no navigation occurs,
+    **`Router.url`, `ActivatedRoute` (`url`/`params`/`data`), `routerLinkActive`, guards, resolvers,
+    and route `title` keep the spelling of the last real navigation** until the next one. Drive any
+    language-reactive UI from `LocalizedLanguage` (its `current` signal / `changes`) rather than the
+    route.
+- **`'navigate'`.** Every re-spelling is a router navigation with `replaceUrl: true`; the library never
+  edits the address bar behind the router's back.
+  - **Guaranteed:** once navigation settles, **`Router.url` equals the address bar**, and
+    `ActivatedRoute.url` / `routerLinkActive` are consistent with it. No history entry is added.
+  - **The cost:** guards re-run on every switch, and a navigation that lands on another language's
+    spelling is followed by a second, replacing navigation. Build links with the `localizedRoute` pipe
+    and they are already spelled right, so that second navigation never happens for them.
+  - Resolver refetch and component rebuild still follow your `runGuardsAndResolvers` and
+    `RouteReuseStrategy` — since the spelling change isn't a *param* change, add
+    `runGuardsAndResolvers: 'always'` on routes whose resolvers should re-run per language.
+  - The re-spelling is attempted once per navigation. If a redirect of your own sends the re-spelled
+    URL somewhere else, the library leaves it there rather than try again.
 
 ### Writing the activator for your i18n library
 

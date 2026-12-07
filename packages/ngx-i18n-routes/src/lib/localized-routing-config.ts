@@ -48,17 +48,23 @@ export type RouteSegmentDictionary<TLanguage extends string = string> = Record<
 export type PersistenceConfig = false | { readonly key?: string };
 
 /**
- * How a language switch is applied to the URL.
+ * How the URL is re-spelled: on a language switch, and after a navigation that
+ * lands on a URL written in another language (a deep link while a different
+ * language is stored, Back/Forward, a navigation that uses canonical tokens).
  *
  * - `'replace'` (default): rewrite the address bar in place via
- *   `Location.replaceState` — cosmetic, fastest, no navigation. Guards,
- *   resolvers, and `ActivatedRoute` do NOT re-run, and `Router.url` /
- *   `routerLinkActive` go stale until the next real navigation.
- * - `'navigate'`: navigate to the re-spelled URL (with `replaceUrl`), so the
- *   router re-runs and `Router.url` / `ActivatedRoute.url` / `routerLinkActive`
- *   stay consistent. Resolver refetch / component rebuild still follow your
- *   `runGuardsAndResolvers` and `RouteReuseStrategy` (add
- *   `runGuardsAndResolvers: 'always'` for resolver refetch).
+ *   `Location.replaceState` — cosmetic, fastest, no navigation. Guarantees that
+ *   the address bar is in the active language. Guards, resolvers, and
+ *   `ActivatedRoute` do NOT re-run, and `Router.url` / `routerLinkActive` keep
+ *   the spelling of the last real navigation until the next one.
+ * - `'navigate'`: every re-spelling is a router navigation (with `replaceUrl`),
+ *   never a `replaceState`. Guarantees that `Router.url` equals the address bar
+ *   once navigation settles, so `ActivatedRoute.url` / `routerLinkActive` stay
+ *   consistent. Guards re-run, and a navigation that lands on another
+ *   language's spelling is followed by a second, replacing one. Resolver
+ *   refetch / component rebuild still follow your `runGuardsAndResolvers` and
+ *   `RouteReuseStrategy` (add `runGuardsAndResolvers: 'always'` for resolver
+ *   refetch).
  */
 export type LanguageChangeStrategy = 'replace' | 'navigate';
 

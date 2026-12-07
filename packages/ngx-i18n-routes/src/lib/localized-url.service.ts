@@ -4,17 +4,20 @@
  * Keeps the browser address bar spelled in the active language.
  *
  * Two triggers:
- *   1. After every navigation (`NavigationEnd`) — normalises the bar so that
- *      deep links and Back/Forward into a stale-language entry are rewritten
- *      to the current language.
- *   2. On language change (the `LocalizedLanguage.changes` stream) — applies the
- *      re-spelled URL using the configured `languageChangeStrategy`:
- *        - `'replace'` (default): hot-swaps the bar in place via
- *          `Location.replaceState` — no navigation, no component reload, no new
- *          history entry.
- *        - `'navigate'`: navigates to the re-spelled URL (`replaceUrl: true`) so
- *          the router re-runs and `Router.url` / `ActivatedRoute` stay
- *          consistent (`routerLinkActive`, etc.).
+ *   1. After every navigation (`NavigationEnd`) — normalises the URL so that
+ *      deep links, Back/Forward into a stale-language entry and navigations
+ *      written with canonical tokens end up in the current language.
+ *   2. On language change (the `LocalizedLanguage.changes` stream).
+ *
+ * Both apply the re-spelled URL using the configured `languageChangeStrategy`:
+ *   - `'replace'` (default): hot-swaps the bar in place via
+ *     `Location.replaceState` — no navigation, no component reload, no new
+ *     history entry. `Router.url` keeps the old spelling until the next real
+ *     navigation.
+ *   - `'navigate'`: navigates to the re-spelled URL (`replaceUrl: true`) so the
+ *     router re-runs and `Router.url` / `ActivatedRoute` stay consistent
+ *     (`routerLinkActive`, etc.). Nothing is ever written past the router, so
+ *     `Router.url` equals the displayed URL once navigation settles.
  *
  * The default rewrite uses `Location.replaceState`, not `Router.navigate`:
  *   - `navigate` re-runs guards/resolvers and may rebuild components — more than
@@ -62,6 +65,12 @@ export class LocalizedUrlService {
   private readonly runningInBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   /**
+   * The language this service's own re-spelling navigation is heading for
+   * while one is in flight (`'navigate'` strategy only), otherwise `null`.
+   */
+  private respellingFor: string | null = null;
+
+  /**
    * Begins synchronising the address bar with the active language. Safe to call
    * on the server (it becomes a no-op, since there is no address bar to edit).
    *
@@ -82,7 +91,7 @@ export class LocalizedUrlService {
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(() => this.rewriteAddressBar(this.language.current()));
+      .subscribe(() => this.normalizeAfterNavigation(this.language.current()));
 
     // Trigger 2: apply the new language to the URL (strategy-dependent).
     this.language.changes
@@ -91,7 +100,25 @@ export class LocalizedUrlService {
   }
 
   /**
-   * Applies a language switch to the URL per the configured strategy:
+   * Re-spells the URL a navigation has just landed on, if it is not already in
+   * the active language.
+   *
+   * Under `'navigate'` the navigation that just ended may be this service's own
+   * re-spelling. Then wherever it landed is final: if the app sent it somewhere
+   * else (a redirect back to the original spelling, say), trying again could
+   * only repeat that forever.
+   *
+   * @param activeLanguage - The language that is active now.
+   */
+  private normalizeAfterNavigation(activeLanguage: string): void {
+    if (this.respellingFor === activeLanguage) {
+      return;
+    }
+    this.applyLanguageToUrl(activeLanguage);
+  }
+
+  /**
+   * Re-spells the URL in `targetLanguage` per the configured strategy:
    * `'navigate'` re-runs the router (consistent `ActivatedRoute` / `Router.url`),
    * `'replace'` (default) does a cosmetic in-place rewrite.
    *
@@ -99,18 +126,40 @@ export class LocalizedUrlService {
    */
   private applyLanguageToUrl(targetLanguage: string): void {
     if (this.config.languageChangeStrategy === 'navigate') {
-      const localizedTree = buildLocalizedUrlTree(
-        this.router,
-        targetLanguage,
-        this.config.dictionary,
-      );
-      // replaceUrl keeps it in-place (Back doesn't undo the switch). The router
-      // ignores a same-URL navigation, so an unchanged spelling is a no-op.
-      void this.router.navigateByUrl(localizedTree, { replaceUrl: true });
+      this.navigateToLocalizedUrl(targetLanguage);
       return;
     }
 
     this.rewriteAddressBar(targetLanguage);
+  }
+
+  /**
+   * Navigates to the current URL re-spelled in `targetLanguage`, replacing the
+   * current history entry. Used by the `'navigate'` strategy, where every URL
+   * change goes through the router so `Router.url` never goes stale.
+   *
+   * Does nothing when the router is already on that URL.
+   *
+   * @param targetLanguage - The language to spell the URL in.
+   */
+  private navigateToLocalizedUrl(targetLanguage: string): void {
+    const localizedTree = buildLocalizedUrlTree(
+      this.router,
+      targetLanguage,
+      this.config.dictionary,
+    );
+    if (this.router.serializeUrl(localizedTree) === this.router.url) {
+      return;
+    }
+
+    // replaceUrl keeps it in place: Back does not undo the re-spelling.
+    this.respellingFor = targetLanguage;
+    void this.router.navigateByUrl(localizedTree, { replaceUrl: true }).finally(() => {
+      // Unless a newer re-spelling has taken over in the meantime.
+      if (this.respellingFor === targetLanguage) {
+        this.respellingFor = null;
+      }
+    });
   }
 
   /**

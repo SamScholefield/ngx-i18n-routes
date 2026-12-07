@@ -2,7 +2,14 @@ import { Location } from '@angular/common';
 import { MOCK_PLATFORM_LOCATION_CONFIG } from '@angular/common/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { NavigationStart, provideRouter, Router, withHashLocation } from '@angular/router';
+import {
+  NavigationEnd,
+  NavigationStart,
+  provideRouter,
+  Router,
+  Routes,
+  withHashLocation,
+} from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createLocalizedRouting } from './create-localized-routing';
@@ -32,6 +39,8 @@ interface BootOptions {
   readonly baseHref?: string;
   /** A language choice left in storage by an earlier visit. */
   readonly stored?: L;
+  /** Routes of the app's own, placed ahead of the localized ones. */
+  readonly routesFirst?: Routes;
 }
 
 /** Resolves once the router has no navigation in flight. */
@@ -60,6 +69,7 @@ async function boot(options: BootOptions) {
     providers: [
       provideRouter(
         [
+          ...(options.routesFirst ?? []),
           routing.route('users', {
             children: [
               routing.route('all', { component: Page }),
@@ -215,6 +225,101 @@ describe('LocalizedUrlService', () => {
       expect(router.url).toBe('/benutzer/alle?tab=a#top');
       expect(location.path(true)).toBe('/benutzer/alle?tab=a#top');
       expect(navigateByUrl).toHaveBeenCalledWith(expect.anything(), { replaceUrl: true });
+    });
+  });
+
+  describe("under 'navigate', the router and the address bar agree", () => {
+    it('after a navigation written with canonical tokens while another language is active', async () => {
+      const { router, location } = await boot({ startUrl: '/benutzer/alle', strategy: 'navigate' });
+
+      await router.navigateByUrl('/users/detail/42?tab=a#top');
+      await settled(router);
+
+      expect(location.path(true)).toBe('/benutzer/details/42?tab=a#top');
+      expect(router.url).toBe('/benutzer/details/42?tab=a#top');
+    });
+
+    it('after a deep link in one language while another language is stored', async () => {
+      const { router, location } = await boot({
+        startUrl: '/benutzer/alle',
+        stored: 'en',
+        strategy: 'navigate',
+      });
+
+      expect(location.path()).toBe('/users/all');
+      expect(router.url).toBe('/users/all');
+    });
+
+    it('after Back into a history entry that is in another language', async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+      });
+      await router.navigateByUrl('/users/detail/42');
+      language.set('de'); // the detail entry becomes /benutzer/details/42
+      await settled(router);
+
+      location.back(); // the first entry was written as /users/all
+      await settled(router);
+
+      expect(location.path()).toBe('/benutzer/alle');
+      expect(router.url).toBe('/benutzer/alle');
+
+      location.forward(); // re-spelling replaced the entry, so Forward still works
+      await settled(router);
+
+      expect(location.path()).toBe('/benutzer/details/42');
+      expect(router.url).toBe('/benutzer/details/42');
+    });
+
+    it('without adding a history entry for the re-spelling', async () => {
+      const { router, location } = await boot({ startUrl: '/benutzer/alle', strategy: 'navigate' });
+      await router.navigateByUrl('/users/detail/42');
+      await settled(router);
+
+      location.back();
+      await settled(router);
+
+      expect(location.path()).toBe('/benutzer/alle');
+    });
+
+    it('after two quick switches, in the language chosen last', async () => {
+      const { router, location, language } = await boot({
+        startUrl: '/users/all',
+        strategy: 'navigate',
+      });
+
+      language.set('de');
+      language.set('en'); // before the first re-spelling has landed
+      await settled(router);
+
+      expect(location.path()).toBe('/users/all');
+      expect(router.url).toBe('/users/all');
+    });
+
+    it('and settle, even when the app redirects the re-spelled URL straight back', async () => {
+      const { router, location } = await boot({
+        startUrl: '/',
+        stored: 'de',
+        strategy: 'navigate',
+        routesFirst: [{ path: 'benutzer/alle', redirectTo: '/users/all' }],
+      });
+      let navigationsEnded = 0;
+      router.events.subscribe((event) => {
+        if (event instanceof NavigationEnd) {
+          navigationsEnded++;
+        }
+      });
+
+      await router.navigateByUrl('/users/all');
+      // Long enough for a runaway loop to show, without waiting on it forever.
+      for (let turn = 0; turn < 25; turn++) {
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+
+      expect(navigationsEnded).toBe(2); // the navigation itself, and one attempt to re-spell it
+      expect(router.url).toBe('/users/all');
+      expect(location.path()).toBe('/users/all');
     });
   });
 });

@@ -85,23 +85,50 @@ export async function renderOnServer(path: string, options: ServerRenderOptions 
   const { config, activated } = testShellConfig(options);
   const url = `http://localhost${path}`;
 
-  const html = await renderApplication(
-    (context: BootstrapContext) =>
-      bootstrapApplication(
-        TestShell,
-        { providers: [provideServerRendering(), ...config.providers] },
-        context,
-      ),
-    {
-      document: TEST_PAGE,
-      url,
-      allowedHosts: ['localhost'],
-      // `@angular/ssr` provides the incoming request at the platform level.
-      platformProviders: [
-        { provide: REQUEST, useValue: new Request(url, { headers: options.headers }) },
-      ],
-    },
+  const html = await puttingGlobalsBack(() =>
+    renderApplication(
+      (context: BootstrapContext) =>
+        bootstrapApplication(
+          TestShell,
+          { providers: [provideServerRendering(), ...config.providers] },
+          context,
+        ),
+      {
+        document: TEST_PAGE,
+        url,
+        allowedHosts: ['localhost'],
+        // `@angular/ssr` provides the incoming request at the platform level.
+        platformProviders: [
+          { provide: REQUEST, useValue: new Request(url, { headers: options.headers }) },
+        ],
+      },
+    ),
   );
 
   return { html, activated };
+}
+
+/**
+ * Runs `task`, then puts back every global it replaced.
+ *
+ * Angular's server platform expects to own the process: when it starts, it
+ * swaps the global DOM classes (`Event`, `Node`, `HTMLElement` and some ninety
+ * more) for those of its own DOM emulation. Here it runs inside the
+ * browser-like environment that the test files of one worker share. Left in
+ * place, those classes break every router test that runs later in that
+ * worker: Angular's in-memory navigation creates an `Event` the environment's
+ * own elements refuse to dispatch.
+ */
+async function puttingGlobalsBack<T>(task: () => Promise<T>): Promise<T> {
+  const globals = globalThis as Record<string, unknown>;
+  const before = new Map(Object.getOwnPropertyNames(globals).map((name) => [name, globals[name]]));
+  try {
+    return await task();
+  } finally {
+    for (const [name, value] of before) {
+      if (!Object.is(globals[name], value)) {
+        globals[name] = value;
+      }
+    }
+  }
 }

@@ -417,12 +417,15 @@ applied, and with it what the **router** sees:
   edits the address bar behind the router's back.
   - **Guaranteed:** once navigation settles, **`Router.url` equals the address bar**, and
     `ActivatedRoute.url` / `routerLinkActive` are consistent with it. No history entry is added.
-  - **The cost:** guards re-run on every switch, and a navigation that lands on another language's
-    spelling is followed by a second, replacing navigation. Build links with the `localizedRoute` pipe
-    and they are already spelled right, so that second navigation never happens for them.
-  - Resolver refetch and component rebuild still follow your `runGuardsAndResolvers` and
-    `RouteReuseStrategy` — since the spelling change isn't a *param* change, add
-    `runGuardsAndResolvers: 'always'` on routes whose resolvers should re-run per language.
+  - **The cost:** every re-spelling runs the guards and resolvers of the page's routes again, and a
+    navigation that lands on another language's spelling is followed by a second, replacing
+    navigation. Build links with the `localizedRoute` pipe and they are already spelled right, so that
+    second navigation never happens for them.
+  - They run again because the URL segments a route matched have changed, in the route itself or in
+    one of its parents, and Angular's default `runGuardsAndResolvers` counts that as a change. A route
+    can opt out: with `runGuardsAndResolvers: 'pathParamsChange'` when its own path is a parameter
+    (`:id`), or with the function form. Components are not rebuilt unless your `RouteReuseStrategy`
+    says so; the default keeps them.
   - A switch made while another navigation is still under way does not interrupt it. The switch is
     applied where that navigation lands, or to the page the visitor stays on if a guard rejects it or
     it fails.

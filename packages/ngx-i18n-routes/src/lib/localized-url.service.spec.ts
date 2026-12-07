@@ -6,6 +6,7 @@ import {
   NavigationEnd,
   NavigationStart,
   provideRouter,
+  Route,
   Router,
   Routes,
   withHashLocation,
@@ -41,6 +42,8 @@ interface BootOptions {
   readonly stored?: L;
   /** Routes of the app's own, placed ahead of the localized ones. */
   readonly routesFirst?: Routes;
+  /** Guards, resolvers and the like for the two localized pages. */
+  readonly page?: Pick<Route, 'canActivate' | 'resolve' | 'runGuardsAndResolvers'>;
 }
 
 /** Resolves once the router has no navigation in flight. */
@@ -72,8 +75,10 @@ async function boot(options: BootOptions) {
           ...(options.routesFirst ?? []),
           routing.route('users', {
             children: [
-              routing.route('all', { component: Page }),
-              routing.route('detail', { children: [{ path: ':id', component: Page }] }),
+              routing.route('all', { component: Page, ...options.page }),
+              routing.route('detail', {
+                children: [{ path: ':id', component: Page, ...options.page }],
+              }),
             ],
           }),
           { path: '', pathMatch: 'full', component: Page },
@@ -249,6 +254,46 @@ describe('LocalizedUrlService', () => {
       expect(router.url).toBe('/benutzer/alle?tab=a#top');
       expect(location.path(true)).toBe('/benutzer/alle?tab=a#top');
       expect(navigateByUrl).toHaveBeenCalledWith(expect.anything(), { replaceUrl: true });
+    });
+
+    // The README states both as the cost of 'navigate' and the way out of it.
+    it("'navigate' runs the guards and resolvers of the page again, though its own segment is the same", async () => {
+      const runs = { guard: 0, resolver: 0 };
+      const { router, language } = await boot({
+        startUrl: '/users/detail/42',
+        strategy: 'navigate',
+        page: {
+          canActivate: [() => (runs.guard++, true)],
+          resolve: { data: () => runs.resolver++ },
+        },
+      });
+      expect(runs).toEqual({ guard: 1, resolver: 1 });
+
+      language.set('de');
+      await settled(router);
+
+      // Angular's default counts the re-spelled parents (`users`, `detail`) as a change.
+      expect(router.url).toBe('/benutzer/details/42');
+      expect(runs).toEqual({ guard: 2, resolver: 2 });
+    });
+
+    it("'navigate' leaves a parameter route alone when it sets runGuardsAndResolvers: 'pathParamsChange'", async () => {
+      const runs = { guard: 0, resolver: 0 };
+      const { router, language } = await boot({
+        startUrl: '/users/detail/42',
+        strategy: 'navigate',
+        page: {
+          runGuardsAndResolvers: 'pathParamsChange',
+          canActivate: [() => (runs.guard++, true)],
+          resolve: { data: () => runs.resolver++ },
+        },
+      });
+
+      language.set('de');
+      await settled(router);
+
+      expect(router.url).toBe('/benutzer/details/42');
+      expect(runs).toEqual({ guard: 1, resolver: 1 });
     });
   });
 

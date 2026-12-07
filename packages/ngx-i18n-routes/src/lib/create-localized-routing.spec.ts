@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
 
 import { createLocalizedRouting } from './create-localized-routing';
 import { RouteSegmentDictionary } from './localized-routing-config';
@@ -62,5 +62,117 @@ describe('createLocalizedRouting', () => {
     expect(match('users')?.consumed.length).toBe(1); // canonical
     expect(match('benutzer')?.consumed.length).toBe(1); // German spelling
     expect(match('xyz')).toBeNull();
+  });
+
+  describe('config validation', () => {
+    type Dictionary = RouteSegmentDictionary<'en' | 'de'>;
+    let warn: MockInstance<typeof console.warn>;
+
+    /** Every warning logged so far, one string per call. */
+    const warnings = () => warn.mock.calls.map((call) => String(call[0]));
+
+    beforeEach(() => {
+      warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it('throws when supportedLanguages is empty', () => {
+      expect(() => createLocalizedRouting({ supportedLanguages: [], dictionary: {} })).toThrowError(
+        /\[ngx-i18n-routes\] supportedLanguages is empty/,
+      );
+    });
+
+    it('throws when defaultLanguage is not one of the supported languages', () => {
+      expect(() =>
+        createLocalizedRouting({
+          supportedLanguages: ['en', 'de'],
+          defaultLanguage: 'fr' as 'en',
+          dictionary,
+        }),
+      ).toThrowError(
+        /\[ngx-i18n-routes\] defaultLanguage "fr" is not in supportedLanguages \("en", "de"\)/,
+      );
+    });
+
+    it('says nothing about a valid config', () => {
+      createLocalizedRouting({ supportedLanguages: ['en', 'de'], dictionary });
+
+      expect(warnings()).toEqual([]);
+    });
+
+    it('warns when a token has no spelling for a supported language', () => {
+      createLocalizedRouting({
+        supportedLanguages: ['en', 'de'],
+        dictionary: { users: { en: 'users' } } as unknown as Dictionary,
+      });
+
+      expect(warnings()).toHaveLength(1);
+      expect(warnings()[0]).toMatch(/\[ngx-i18n-routes\] Token "users" has no spelling for "de"/);
+    });
+
+    it('warns when a spelling is empty', () => {
+      createLocalizedRouting({
+        supportedLanguages: ['en', 'de'],
+        dictionary: { users: { en: 'users', de: '' } },
+      });
+
+      expect(warnings()).toHaveLength(1);
+      expect(warnings()[0]).toMatch(
+        /\[ngx-i18n-routes\] Token "users" has an empty spelling for "de"/,
+      );
+    });
+
+    it.each(['/', '?', '#', ';'])('warns when a spelling contains "%s"', (character) => {
+      const spelling = `be${character}nutzer`;
+      createLocalizedRouting({
+        supportedLanguages: ['en', 'de'],
+        dictionary: { users: { en: 'users', de: spelling } },
+      });
+
+      expect(warnings()).toHaveLength(1);
+      expect(warnings()[0]).toContain(
+        `[ngx-i18n-routes] Token "users" is spelled "${spelling}" for "de", which contains "${character}"`,
+      );
+    });
+
+    it('warns when the persistence key is empty', () => {
+      createLocalizedRouting({
+        supportedLanguages: ['en', 'de'],
+        dictionary,
+        persistence: { key: '' },
+      });
+
+      expect(warnings()).toHaveLength(1);
+      expect(warnings()[0]).toMatch(/\[ngx-i18n-routes\] persistence\.key is an empty string/);
+    });
+
+    it('reports every problem, one warning each', () => {
+      createLocalizedRouting({
+        supportedLanguages: ['en', 'de'],
+        dictionary: {
+          users: { en: 'users' },
+          detail: { en: 'de/tail', de: '' },
+        } as unknown as Dictionary,
+      });
+
+      expect(warnings()).toHaveLength(3);
+    });
+
+    it('does not warn in a production build, but still throws', () => {
+      vi.stubGlobal('ngDevMode', false);
+
+      createLocalizedRouting({
+        supportedLanguages: ['en', 'de'],
+        dictionary: { users: { en: 'users', de: '' } },
+      });
+      expect(warnings()).toEqual([]);
+
+      expect(() => createLocalizedRouting({ supportedLanguages: [], dictionary: {} })).toThrowError(
+        /supportedLanguages is empty/,
+      );
+    });
   });
 });

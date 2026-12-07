@@ -211,6 +211,14 @@ your i18n library all follow.
 It returns a bundle: `routing.config` (the resolved config), `routing.route(token, route?)`, and
 `routing.provide(activatorFactory)`.
 
+The config is checked as soon as `createLocalizedRouting` runs, so a mistake is reported at the line
+that made it:
+
+- it **throws** when `supportedLanguages` is empty, or when `defaultLanguage` is not one of them;
+- in development builds it **warns** in the console when a token has no spelling for a supported
+  language, when a spelling is empty or contains `/`, `?`, `#` or `;` (a spelling is exactly one URL
+  segment), and when the persistence key is empty. Each message names the token and the language.
+
 #### `languageChangeStrategy`: `'replace'` vs `'navigate'`
 
 Switching language re-spells the current URL. How that's applied changes what the **router** sees:

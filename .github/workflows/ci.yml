@@ -54,6 +54,12 @@ jobs:
       - name: Check the public API
         run: npx nx run ngx-i18n-routes:api-report
 
+      # What npm would publish: the manifest and the files it points to (publint),
+      # and whether TypeScript finds the types the way each kind of consumer
+      # resolves the package (Are the Types Wrong).
+      - name: Check the package
+        run: npx nx run ngx-i18n-routes:package-check
+
   # What only a browser can show: what is on the screen first, that a language
   # switch rewrites the address without a reload, and what Back and Forward do.
   e2e:

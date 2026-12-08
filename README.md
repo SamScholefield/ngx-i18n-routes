@@ -74,6 +74,7 @@ nx e2e test-app            # browser tests of the built demo (Playwright, see be
 nx run-many -t lint,test,build  # everything (this is what CI runs)
 nx run ngx-i18n-routes:api-report         # check the public API against the committed report (CI runs it too)
 nx run ngx-i18n-routes:api-report:update  # accept an intended change to the public API
+nx run ngx-i18n-routes:package-check      # check the built package the way npm would publish it (CI runs it too)
 node tools/compat/check.mjs 22            # check the built library on an Angular version (see below)
 ```
 
@@ -90,6 +91,21 @@ each export by name, and [the API report](packages/ngx-i18n-routes/api-report/ng
 records the exported names and their signatures, generated from the built type definitions by
 [tools/api-report.mjs](tools/api-report.mjs). CI fails when a build's surface differs from the
 committed report, so a change to the public API always arrives as a reviewed diff of that file.
+
+## The package check
+
+`nx run ngx-i18n-routes:package-check` builds the library and looks at the result the way npm would
+publish it:
+
+- [publint](https://publint.dev) checks the manifest and that every file it points to is in the
+  tarball.
+- [Are the Types Wrong](https://arethetypeswrong.github.io) checks that TypeScript finds the type
+  definitions under each way of resolving the package. One finding is expected and switched off:
+  the package ships ES modules only, as every Angular library does, so `require()` cannot load it.
+
+The fields npm shows on the package page (description, keywords, licence, repository) are in
+`packages/ngx-i18n-routes/package.json`. `publishConfig` there makes a publish public and signed with
+provenance, which only works from the release workflow on GitHub Actions.
 
 ## Tests that guard types and coverage
 

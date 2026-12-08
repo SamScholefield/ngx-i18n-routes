@@ -24,7 +24,9 @@
  *   3. runs the consumer app's tests.
  *   4. runs the library's own unit tests, compiled from source by that Angular
  *      version, with the library's own configuration files.
- *   5. builds the library from source with that version's ng-packagr.
+ *   5. builds the library from source with that version's library builder:
+ *      ng-packagr, or `@angular/build:library` where the version has it (Angular
+ *      22 does, and reports the ng-packagr builder as deprecated).
  *
  * Needs the library's build output: run "nx build ngx-i18n-routes" first.
  * ---------------------------------------------------------------------------
@@ -87,7 +89,7 @@ const ng = join(workDirectory, 'node_modules', '.bin', 'ng');
 step('Build the consumer app against the installed package', ng, ['build', 'consumer']);
 step('Test the consumer app', ng, ['test', 'consumer']);
 step("Run the library's unit tests", ng, ['test', PACKAGE_NAME]);
-step('Build the library from source', ng, ['build', PACKAGE_NAME]);
+step(`Build the library from source (${chooseLibraryBuilder()})`, ng, ['build', PACKAGE_NAME]);
 
 console.log(`\nAngular ${installedVersion('@angular/core')}: all checks passed.`);
 
@@ -185,6 +187,57 @@ function manifestFor(version, tarballName) {
       vitest: '^4.0.8',
     },
   };
+}
+
+/**
+ * Picks the builder the library is built with, and returns its name.
+ *
+ * The fixture builds with `@angular/build:ng-packagr`, as this repository does
+ * today. Angular 22 has a library builder of its own, `@angular/build:library`,
+ * and reports the ng-packagr one as deprecated. Where the installed version has
+ * the new builder, the library is built with it: that is the builder a
+ * workspace on that version is asked to use.
+ *
+ * The new builder does not read ng-package.json. It takes the entry point from
+ * an `exports` field in the library's source package.json, so the copy in the
+ * throwaway workspace gets one. The manifest in this repository is not touched.
+ */
+function chooseLibraryBuilder() {
+  const { builders } = readJson(join('node_modules', '@angular', 'build', 'builders.json'));
+  if (!('library' in builders)) {
+    return '@angular/build:ng-packagr';
+  }
+
+  const libraryPath = `packages/${PACKAGE_NAME}`;
+  const workspace = readJson('angular.json');
+  workspace.projects[PACKAGE_NAME].architect.build = {
+    builder: '@angular/build:library',
+    options: {
+      tsConfig: `${libraryPath}/tsconfig.lib.json`,
+      outputPath: `dist/${libraryPath}`,
+    },
+    configurations: {
+      production: { tsConfig: `${libraryPath}/tsconfig.lib.prod.json` },
+      development: {},
+    },
+    defaultConfiguration: 'production',
+  };
+  writeJson('angular.json', workspace);
+
+  const manifest = readJson(join(libraryPath, 'package.json'));
+  manifest.exports = { '.': './src/index.ts' };
+  writeJson(join(libraryPath, 'package.json'), manifest);
+
+  return '@angular/build:library';
+}
+
+/** Reads a JSON file of the throwaway workspace. */
+function readJson(path) {
+  return JSON.parse(readFileSync(join(workDirectory, path), 'utf8'));
+}
+
+function writeJson(path, value) {
+  writeFileSync(join(workDirectory, path), JSON.stringify(value, null, 2) + '\n');
 }
 
 function step(title, command, args) {

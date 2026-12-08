@@ -140,6 +140,13 @@ compatibility check below is what shows that the published build still works on 
 version in use (22.7) supports Angular 19 to 21, so it fits; moving the workspace to Angular 22 would
 need Nx 24 and TypeScript 6, and is a job for the release that drops Angular 21.
 
+One more thing changes with that move. Angular 22 has a library builder of its own,
+`@angular/build:library`, and reports the ng-packagr builder as deprecated. The new builder does not
+read `ng-package.json`: it takes the entry point from an `exports` field in the library's source
+`package.json` (`"exports": { ".": "./src/index.ts" }`). The compatibility check already builds the
+library that way on Angular 22, so the source is known to build with it, and the package it produces
+has the same files and the same `exports` as today's.
+
 **The compatibility check** proves the range at both ends. `node tools/compat/check.mjs <version>`
 sets up a throwaway Angular CLI workspace outside this repository with that Angular version and the
 tools that belong to it, and then:
@@ -149,7 +156,8 @@ tools that belong to it, and then:
    package's type definitions checked (`skipLibCheck` is off);
 3. runs the consumer app's tests;
 4. runs the library's own unit tests, compiled from source by that Angular version;
-5. builds the library from source with that version's ng-packagr.
+5. builds the library from source with that version's library builder: ng-packagr on Angular 21, and
+   `@angular/build:library` where the version has it (Angular 22).
 
 CI runs it on every pull request for `21.1.0`, the oldest version the range accepts, and for `22`,
 the newest release of the newest major. To run it yourself, build the library first:

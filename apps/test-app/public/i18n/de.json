@@ -57,7 +57,7 @@
       },
       "smallFootprint": {
         "title": "Kompakter Footprint",
-        "desc": "~11 kB gzipped. Das Route-Matching nutzt Set-Lookups für O(1)-Segment-Auflösung."
+        "desc": "Etwa 5 kB minifiziert und gzip-komprimiert. Das Route-Matching ist ein Set-Lookup pro Segment."
       }
     },
     "quickstart": {

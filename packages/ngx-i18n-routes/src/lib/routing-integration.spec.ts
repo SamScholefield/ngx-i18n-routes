@@ -246,6 +246,13 @@ describe('localized routing with a real router', () => {
       expect(page()).toBe(NotFoundPage);
     });
 
+    it('takes a URL that differs from a spelling only in case: matching is case-sensitive', async () => {
+      const { location, page } = await boot({ startUrl: '/Users/all', routes, strategy });
+
+      expect(page()).toBe(NotFoundPage);
+      expect(location.path()).toBe('/Users/all');
+    });
+
     it('is left as written even where a segment is a known spelling', async () => {
       // `benutzer` matches the users level, but nothing below it matches, so
       // the wildcard takes the whole URL and no level of it is translatable.
@@ -316,7 +323,8 @@ describe('localized routing with a real router', () => {
   });
 
   // Decided for 1.0: a named outlet's own segments are carried along as they
-  // were written. Only the primary outlet is re-spelled.
+  // were written. Only the primary outlet is re-spelled. The outlet's route
+  // still matches every spelling of its token, as any localized route does.
   describe.each(strategies)('a named outlet, under %s', (strategy) => {
     const routes = (routing: Routing) => [
       routing.route('users', { children: userRoutes(routing) }),
@@ -339,6 +347,20 @@ describe('localized routing with a real router', () => {
 
       expect(location.path()).toBe('/benutzer/alle(side:help)');
       expect(page()).toBe(ListPage);
+      expect(sideComponent(router)).toBe(HelpPage);
+    });
+
+    it('is matched in any spelling of its token, and that spelling is kept too', async () => {
+      const { router, location, switchTo } = await boot({
+        startUrl: '/benutzer/alle(side:hilfe)',
+        routes,
+        strategy,
+      });
+      expect(sideComponent(router)).toBe(HelpPage);
+
+      await switchTo('en');
+
+      expect(location.path()).toBe('/users/all(side:hilfe)');
       expect(sideComponent(router)).toBe(HelpPage);
     });
   });

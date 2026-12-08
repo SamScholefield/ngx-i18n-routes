@@ -12,6 +12,7 @@ packages/
 └─ ngx-i18n-routes/   # the publishable, fully i18n-agnostic library
 apps/
 └─ test-app/          # static localized-routing demo — also the install check (see below)
+tools/                # the checks CI runs on the built package (see the sections below)
 ```
 
 - The **package** ships no i18n adapter and no route data. The consumer calls one
@@ -74,7 +75,7 @@ nx e2e test-app            # browser tests of the built demo (Playwright, see be
 nx run-many -t lint,test,build  # everything (this is what CI runs)
 nx run ngx-i18n-routes:api-report         # check the public API against the committed report (CI runs it too)
 nx run ngx-i18n-routes:api-report:update  # accept an intended change to the public API
-nx run ngx-i18n-routes:package-check      # check the built package the way npm would publish it (CI runs it too)
+nx run ngx-i18n-routes:package-check      # check the built package the way npm would publish it, and its size (CI runs it too)
 node tools/compat/check.mjs 22            # check the built library on an Angular version (see below)
 ```
 
@@ -102,6 +103,11 @@ publish it:
 - [Are the Types Wrong](https://arethetypeswrong.github.io) checks that TypeScript finds the type
   definitions under each way of resolving the package. One finding is expected and switched off:
   the package ships ES modules only, as every Angular library does, so `require()` cannot load it.
+
+It then measures the package ([tools/bundle-size.mjs](tools/bundle-size.mjs)): the published file, and
+what an application ships once it is minified and gzipped, in whole and for a part of the API. The run
+fails when the whole package is over 6 kB minified and gzipped. The package README quotes these
+figures in its Size section: when the budget has to move, correct them there too.
 
 The fields npm shows on the package page (description, keywords, licence, repository) are in
 `packages/ngx-i18n-routes/package.json`. `publishConfig` there makes a publish public and signed with
@@ -170,7 +176,8 @@ tools that belong to it, and then:
 1. installs the packed library, where npm checks the peer dependencies;
 2. builds [a small consumer app](tools/compat/fixture/app) against it for production, with the
    package's type definitions checked (`skipLibCheck` is off);
-3. runs the consumer app's tests;
+3. runs the consumer app's tests, each of them twice: in an app without zone.js and in one that
+   keeps zone.js for change detection;
 4. runs the library's own unit tests, compiled from source by that Angular version;
 5. builds the library from source with that version's library builder: ng-packagr on Angular 21, and
    `@angular/build:library` where the version has it (Angular 22).

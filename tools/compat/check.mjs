@@ -21,9 +21,11 @@
  *   2. builds a small consumer app against the installed package, for
  *      production: the Angular compiler of that version has to accept the
  *      published code and its type definitions.
- *   3. runs the consumer app's tests.
+ *   3. runs the consumer app's tests: first without zone.js, then with zone.js
+ *      loaded and in charge of change detection.
  *   4. runs the library's own unit tests, compiled from source by that Angular
- *      version, with the library's own configuration files.
+ *      version, with the library's own configuration files, and without
+ *      zone.js, as in this repository.
  *   5. builds the library from source with that version's library builder:
  *      ng-packagr, or `@angular/build:library` where the version has it (Angular
  *      22 does, and reports the ng-packagr builder as deprecated).
@@ -88,6 +90,7 @@ printInstalledVersions();
 const ng = join(workDirectory, 'node_modules', '.bin', 'ng');
 step('Build the consumer app against the installed package', ng, ['build', 'consumer']);
 step('Test the consumer app', ng, ['test', 'consumer']);
+keepZoneJsOutOfTheLibraryTests();
 step("Run the library's unit tests", ng, ['test', PACKAGE_NAME]);
 step(`Build the library from source (${chooseLibraryBuilder()})`, ng, ['build', PACKAGE_NAME]);
 
@@ -185,8 +188,35 @@ function manifestFor(version, tarballName) {
       jsdom: '^27.1.0',
       'ng-packagr': tools,
       vitest: '^4.0.8',
+      // The consumer app's tests also run with zone.js. This line of it is in
+      // the range every Angular version the package supports asks for.
+      'zone.js': '~0.15.0',
     },
   };
+}
+
+/**
+ * Keeps zone.js out of the library's unit tests, which run without it in this
+ * repository.
+ *
+ * zone.js is installed in the throwaway workspace for the consumer app's
+ * tests. Angular 22's test builder loads it into the tests of every project
+ * that does not say which polyfills it wants, a library for one, and runs them
+ * with zone.js change detection. Its `polyfills` option says "none". Angular
+ * 21's test builder has no such option, and loads nothing that was not asked
+ * for.
+ */
+function keepZoneJsOutOfTheLibraryTests() {
+  const angularBuild = join('node_modules', '@angular', 'build');
+  const { builders } = readJson(join(angularBuild, 'builders.json'));
+  const schema = readJson(join(angularBuild, builders['unit-test'].schema));
+  if (!('polyfills' in schema.properties)) {
+    return;
+  }
+
+  const workspace = readJson('angular.json');
+  workspace.projects[PACKAGE_NAME].architect.test.options.polyfills = [];
+  writeJson('angular.json', workspace);
 }
 
 /**

@@ -57,7 +57,7 @@
       },
       "smallFootprint": {
         "title": "Small footprint",
-        "desc": "~11 kB gzipped. Route matching uses Set lookups for O(1) segment resolution."
+        "desc": "About 5 kB minified and gzipped. Route matching is a Set lookup per segment."
       }
     },
     "quickstart": {

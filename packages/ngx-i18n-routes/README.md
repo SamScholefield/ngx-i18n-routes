@@ -270,6 +270,9 @@ export class UserRow {
   and a navigation.
 - **Links are always absolute.** A token names one level of your route tree, so a list of tokens
   describes a path from the root. Relative links (`'../detail'`) are not built by the library.
+- **A leading slash is not needed, and is accepted.** `['/users', 'detail', id]`,
+  `['/', 'users', 'detail', id]` and `['users', 'detail', id]` give the same link through the pipe. As
+  in `routerLink`, only the first entry is read that way.
 
 ### 6. Highlighting, title and announcements
 
@@ -687,6 +690,10 @@ else through:
 | any other string, or a number | passed through (a parameter value) |
 | `routeParam(value)` | written as it is, even when the value equals a token name |
 | an object | passed through to the router (matrix parameters, for example) |
+
+The first entry may start with a slash, the way `routerLink` is usually written. It is then split at
+its slashes and each piece is handled as above: `['/users/detail', id]` is `['users', 'detail', id]`.
+A slash in a later entry is part of a value, which the router escapes.
 
 `null` or `undefined` instead of an array gives `null`, which `routerLink` renders as no link.
 

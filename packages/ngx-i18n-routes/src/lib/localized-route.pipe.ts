@@ -42,8 +42,12 @@ import { LOCALIZED_ROUTING_CONFIG } from './localized-routing-config';
  * literally named "create", say) would be translated. Wrap such a value in
  * `routeParam()` and it is written as it is.
  *
- * The link is always absolute. For links built in code, with the token names
- * checked by the compiler, use `routing.injectLinks()`.
+ * The link is always absolute, so a leading slash is not needed. One on the
+ * first entry is accepted, the way `routerLink` is usually written:
+ * `['/users', id]`, `['/', 'users', id]` and `['users', id]` give the same link.
+ *
+ * For links built in code, with the token names checked by the compiler, use
+ * `routing.injectLinks()`.
  *
  * @example
  * <!-- Static localized link -->

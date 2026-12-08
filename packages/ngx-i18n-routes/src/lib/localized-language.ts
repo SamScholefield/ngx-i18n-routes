@@ -12,7 +12,9 @@
  *      rather than reading e.g. ngx-translate's `currentLang`, which only
  *      updates after the translation JSON loads),
  *   2. persists it (unless disabled),
- *   3. calls the consumer's {@link LanguageActivator} to load/activate the text,
+ *   3. calls the consumer's {@link LanguageActivator} to load/activate the text
+ *      (a switch never waits for the texts; the start of the application does,
+ *      when the activator returns a promise or an observable),
  *   4. emits on `changes` (only for a switch, never for the starting language).
  *
  * The store works out the starting language itself when it is created (a
@@ -32,7 +34,7 @@ import { DOCUMENT, Location } from '@angular/common';
 import { inject, Injectable, signal } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 
-import { LANGUAGE_ACTIVATOR, LanguageActivator } from './language-activator';
+import { LanguageActivation } from './language-activator';
 import { identifyLanguageFromUrl } from './language-detection';
 import { resolveLanguagePersistence } from './language-persistence';
 import { LOCALIZED_ROUTING_CONFIG, LocalizedRoutingConfig } from './localized-routing-config';
@@ -53,7 +55,7 @@ export class LocalizedLanguage<TLanguage extends string = string> {
   // The tokens are untyped (one store serves the whole app); the config bound
   // to them is the one `TLanguage` was inferred from.
   private readonly config = inject(LOCALIZED_ROUTING_CONFIG) as LocalizedRoutingConfig<TLanguage>;
-  private readonly activate = inject(LANGUAGE_ACTIVATOR) as LanguageActivator<TLanguage>;
+  private readonly activation = inject(LanguageActivation);
   private readonly document = inject(DOCUMENT);
   private readonly location = inject(Location);
 
@@ -77,8 +79,9 @@ export class LocalizedLanguage<TLanguage extends string = string> {
   constructor() {
     const startingLanguage = this._current();
     this.reflectOnDocument(startingLanguage);
-    // Tell the consumer's i18n library which language the app starts in.
-    this.activate(startingLanguage);
+    // Tell the consumer's i18n library which language the app starts in. The
+    // application's start waits for the texts it loads, if it says it loads any.
+    this.activation.starting = this.activation.activate(startingLanguage);
   }
 
   /**
@@ -97,7 +100,7 @@ export class LocalizedLanguage<TLanguage extends string = string> {
     }
     this._current.set(normalized);
     this.reflectOnDocument(normalized);
-    this.activate(normalized);
+    this.activation.activate(normalized);
     this._changes.next(normalized);
   }
 

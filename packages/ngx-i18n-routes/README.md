@@ -23,8 +23,10 @@ A consumer declares, per path level, how a route segment is spelled in each lang
   re-run, no component teardown, browser history preserved.
 - **Deep-linking & auto-detection.** On first load the entry URL's language is detected and activated
   **before first paint** — open `/benutzer/alle` and it boots straight into German, no
-  default-then-flash. A URL that names no language (`/`) starts in the language the visitor's browser
-  prefers. See [Which language the app starts in](#which-language-the-app-starts-in).
+  default-then-flash. When your activator returns the load of the texts, as the ngx-translate
+  one-liner does, the first paint waits for them too. A URL that names no language (`/`) starts in the
+  language the visitor's browser prefers. See
+  [Which language the app starts in](#which-language-the-app-starts-in).
 - **Dynamic params pass straight through.** Localized matchers sit only on word segments; ids and
   slugs on their own `:id` level are copied verbatim (`42` stays `42`) and still bind to component
   inputs.
@@ -74,7 +76,9 @@ A consumer declares, per path level, how a route segment is spelled in each lang
   independent of when your translation files finish loading.
 - **A push-only activator bridges to your i18n library.** When the language changes, the service
   updates its signal, persists it, then calls *your* activator (`lang => translate.use(lang)`) to make
-  the text follow. Your i18n library never drives the language — it follows.
+  the text follow. Your i18n library never drives the language — it follows. At startup the activator
+  is called from an app initializer, and a promise or observable it returns is handed to Angular, which
+  holds the first component back until the texts are there.
 - **In-place URL rewriting.** A navigation listener and a language-change subscription rebuild the
   current URL in the target language and apply it with `Location.replaceState` (preserving
   `history.state`), so switching is cosmetic — no router navigation occurs.
@@ -557,7 +561,7 @@ something already in memory (a profile loaded before bootstrap, a value from tra
 
 ### Writing the activator for your i18n library
 
-The activator is a **factory** returning a one-liner `(language) => void`. It runs in an injection
+The activator is a **factory** returning a one-liner that takes the language. It runs in an injection
 context, so it can `inject()` your service. It is **push-only** — the package owns the active language
 and calls your activator to make the text follow — and the language is already normalized, so the
 activator never needs the config.
@@ -593,21 +597,43 @@ routing.provide(() => {
 });
 ```
 
-**If your texts are loaded over the network, hold the first paint until they are here.** The package
-has the language itself in place before the first paint: the address, the links and `<html lang>` are
-right from the start. The texts are your i18n library's, and a page drawn before they arrive is
-empty, or in your fallback language when that file is the faster one. An app initializer that waits
-for the starting language closes the gap:
+#### Holding the first paint until the texts are here
+
+The package has the language itself in place before the first paint: the address, the links and
+`<html lang>` are right from the start. The texts are your i18n library's, and a page drawn before
+they arrive is empty, or in your fallback language when that file is the faster one.
+
+**Return the load from the activator and the first paint waits for it.** The activator may return a
+promise or an observable that stands for "the texts of this language are being loaded":
 
 ```ts
-// ngx-translate
-provideAppInitializer(() => {
-  const translate = inject(TranslateService);
-  const startingLanguage = routing.injectLanguage().current();
-  // A failed download must not keep the app from starting.
-  return firstValueFrom(translate.use(startingLanguage)).catch(() => undefined);
-}),
+// ngx-translate: use() returns an observable of the texts, so the one-liner already does it.
+return (language) => translate.use(language);
+
+// Transloco: setActiveLang() returns the service, so return the load yourself.
+return (language) => {
+  transloco.setActiveLang(language);
+  return transloco.load(language);
+};
 ```
+
+- **For the starting language** the application does not start until the promise resolves, or the
+  observable emits its first value or completes. This is the same in the browser and on the server, so
+  server-rendered HTML has its texts as well.
+- **On a switch nothing waits.** The address, the links and `<html lang>` change at once, and the
+  texts follow when they arrive. An observable is subscribed to on a switch as well, so one that does
+  its work on subscription runs every time.
+- **A failed load does not keep the application from starting.** A rejected promise or an observable
+  that errors goes to your `ErrorHandler`, at startup and on a switch, and the page is drawn with what
+  your i18n library has.
+- **There is no time limit.** A load that never settles keeps the application from starting, as any
+  app initializer would. If your texts may never arrive, put a limit on the load in the activator.
+- **To start without waiting,** return nothing: `(language) => { translate.use(language); }`. Any
+  value that is not a promise or an observable is ignored.
+
+The ngx-translate line is what the demo application runs, and the browser tests check its first paint
+with the translation file slowed down. The Transloco and custom examples in this section are sketches
+against those libraries' documented APIs.
 
 ### Server-side rendering (SSR)
 
@@ -619,8 +645,11 @@ was asked for.**
   no language is rendered in the language of the request's `Accept-Language` header; see
   [Which language the app starts in](#which-language-the-app-starts-in).
 - **Text.** Your activator is called on the server with that language, once per request, so your i18n
-  library renders the text in it. Make sure the library can load its translations on the server: an
-  HTTP loader needs an absolute URL there, or use a loader that reads the files directly.
+  library renders the text in it. When it returns the load of the texts, the server waits for it before
+  it renders; see
+  [Holding the first paint until the texts are here](#holding-the-first-paint-until-the-texts-are-here).
+  Make sure the library can load its translations on the server: an HTTP loader needs an absolute URL
+  there, or use a loader that reads the files directly.
 - **Links and `<html lang>`.** Every `localizedRoute` link in the HTML is spelled in that language, and
   `<html lang>` is set in the HTML that is sent.
 - **Hydration.** The browser starts from the same URL and resolves the same language, so the server

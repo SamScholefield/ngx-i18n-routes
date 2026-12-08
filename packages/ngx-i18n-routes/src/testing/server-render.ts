@@ -16,6 +16,7 @@ import { provideServerRendering, renderApplication } from '@angular/platform-ser
 import { provideRouter, RouterLink, RouterOutlet } from '@angular/router';
 
 import { createLocalizedRouting, LocalizedRoutingSetup } from '../lib/create-localized-routing';
+import { LanguageActivator } from '../lib/language-activator';
 import { LocalizedLanguage } from '../lib/localized-language';
 import { LocalizedRoutePipe } from '../lib/localized-route.pipe';
 import { testDictionary, TestLanguage, testRoutes } from './localized-test-app';
@@ -50,6 +51,8 @@ export type TestSetup = Partial<
 export interface TestShellOptions {
   /** Options for `createLocalizedRouting`, on top of the languages and the dictionary. */
   readonly setup?: TestSetup;
+  /** What the consumer's activator does, on top of being recorded in `activated`. */
+  readonly activator?: LanguageActivator<TestLanguage>;
   /** Extra application providers. */
   readonly providers?: readonly (Provider | EnvironmentProviders)[];
 }
@@ -68,7 +71,10 @@ export function testShellConfig(options: TestShellOptions = {}) {
   const config: ApplicationConfig = {
     providers: [
       provideRouter(testRoutes(routing)),
-      routing.provide(() => (language) => activated.push(language)),
+      routing.provide(() => (language) => {
+        activated.push(language);
+        return options.activator?.(language);
+      }),
       ...(options.providers ?? []),
     ],
   };

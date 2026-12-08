@@ -1,3 +1,4 @@
+import { APP_BOOTSTRAP_LISTENER } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderOnServer } from '../testing/server-render';
@@ -23,6 +24,29 @@ describe('server rendering', () => {
     const { activated } = await renderOnServer('/benutzer/alle');
 
     expect(activated).toEqual(['de']);
+  });
+
+  it('renders nothing before the texts the activator is loading are there', async () => {
+    const order: string[] = [];
+
+    await renderOnServer('/benutzer/alle', {
+      activator: () =>
+        new Promise<void>((resolve) =>
+          setTimeout(() => {
+            order.push('texts loaded');
+            resolve();
+          }),
+        ),
+      providers: [
+        {
+          provide: APP_BOOTSTRAP_LISTENER,
+          multi: true,
+          useValue: () => order.push('first component created'),
+        },
+      ],
+    });
+
+    expect(order).toEqual(['texts loaded', 'first component created']);
   });
 
   it('renders a URL in the default language as that language', async () => {

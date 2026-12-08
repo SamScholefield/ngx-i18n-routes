@@ -62,7 +62,7 @@
     },
     "quickstart": {
       "title": "Schnellstart",
-      "code": "// 1. Ein Route-Wörterbuch definieren\nconst dictionary = {\n  en: { roles: 'roles', users: 'users' },\n  de: { roles: 'rollen', users: 'benutzer' },\n};\n\n// 2. Die Routing-Konfiguration bereitstellen\nprovideLocalizedRoutes(dictionary, { defaultLanguage: 'en' });\n\n// 3. Routen umschließen\nrouting.route('roles', { loadChildren: () => import('./roles.routes') });"
+      "code": "// 1. Die Sprachen festlegen und wie jedes Routensegment geschrieben wird\nexport const routing = createLocalizedRouting({\n  supportedLanguages: ['en', 'de'],\n  dictionary: {\n    roles: { en: 'roles', de: 'rollen' },\n    users: { en: 'users', de: 'benutzer' },\n  },\n});\n\n// 2. Bereitstellen: eine Zeile übergibt die Sprache an die i18n-Bibliothek\nrouting.provide(() => {\n  const translate = inject(TranslateService);\n  return (language) => translate.use(language);\n});\n\n// 3. Routen umschließen\nrouting.route('roles', { loadChildren: () => import('./roles.routes') });"
     }
   },
   "pageNotFound": {

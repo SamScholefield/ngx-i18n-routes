@@ -39,7 +39,7 @@ change, run `npx nx run ngx-i18n-routes:api-report:update` and commit the result
 Without comments, private members and the statics the Angular compiler generates.
 
 ```ts
-type LanguageActivator<TLanguage extends string = string> = (language: TLanguage) => void;
+type LanguageActivator<TLanguage extends string = string> = (language: TLanguage) => unknown;
 
 interface LanguagePersistence {
     read(): string | null;

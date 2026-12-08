@@ -1,0 +1,23 @@
+name: Feature request
+description: Something ngx-i18n-routes should do and does not.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: The situation in your application, not the solution yet.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help
+      description: How you imagine using it. A few lines of the code you would like to write are ideal.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: What you do today
+      description: The workaround you use now, if there is one.

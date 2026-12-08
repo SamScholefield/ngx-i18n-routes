@@ -26,7 +26,7 @@ import {
 import { Route } from '@angular/router';
 
 import { assertUsableRoutingConfig, findRoutingConfigWarnings } from './config-validation';
-import { LANGUAGE_ACTIVATOR, LanguageActivator } from './language-activator';
+import { LANGUAGE_ACTIVATOR, LanguageActivation, LanguageActivator } from './language-activator';
 import { PersistenceConfig } from './language-persistence';
 import { LocalizedLanguage } from './localized-language';
 import { LocalizedLinks, LocalizedLinksService } from './localized-links';
@@ -98,6 +98,10 @@ export interface LocalizedRouting<
    * Build the providers for `ApplicationConfig`. Pass an activator factory —
    * a function (run in an injection context) that returns the one-line
    * {@link LanguageActivator} bridging your i18n library.
+   *
+   * When the activator returns a promise or an observable for the starting
+   * language (the texts being loaded), the application does not start until
+   * it has settled, so the first paint has its texts.
    */
   provide(activatorFactory: () => LanguageActivator<TLanguage>): EnvironmentProviders;
   /**
@@ -183,6 +187,10 @@ export function createLocalizedRouting<
         inject(LocalizedLanguage);
         inject(LocalizedUrlService).startSynchronizingUrlWithLanguage();
         refreshTitleOnLanguageChange();
+        // Angular holds the first component back while an initializer's promise
+        // is pending: here, while the starting language's texts are loading.
+        // With nothing to wait for the start stays synchronous.
+        return inject(LanguageActivation).starting ?? undefined;
       }),
     ]);
   }

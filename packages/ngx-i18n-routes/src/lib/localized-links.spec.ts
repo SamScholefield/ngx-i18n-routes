@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 
 import { bootTestApp, settled } from '../testing/localized-test-app';
 import { routeParam } from './localized-links';
+import { LocalizedRoutePipe } from './localized-route.pipe';
 
 describe('routing.injectLinks()', () => {
   beforeEach(() => localStorage.clear());
@@ -65,6 +66,16 @@ describe('routing.injectLinks()', () => {
       await router.navigate(links.commands('users', 'detail', 42));
 
       expect(location.path()).toBe('/benutzer/details/42');
+    });
+
+    it('gives the same URL for parts written with a leading slash, as routerLink is', async () => {
+      const { router } = await boot('/benutzer/alle');
+      const pipe = TestBed.runInInjectionContext(() => new LocalizedRoutePipe());
+      const urlOf = (commands: readonly unknown[]) =>
+        router.serializeUrl(router.createUrlTree(pipe.transform(commands)));
+
+      expect(urlOf(['/', 'users', 'all'])).toBe('/benutzer/alle');
+      expect(urlOf(['/users', 'detail', 7])).toBe('/benutzer/details/7');
     });
 
     it('accepts only dictionary tokens as bare strings', async () => {

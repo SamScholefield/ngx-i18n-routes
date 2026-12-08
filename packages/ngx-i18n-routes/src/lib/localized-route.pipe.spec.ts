@@ -70,6 +70,48 @@ describe('LocalizedRoutePipe', () => {
     expect(pipe.transform(['users', routeParam('create')])).toEqual(['/', 'benutzer', 'create']);
   });
 
+  // `routerLink` is usually written with a leading slash (`['/users', id]`),
+  // and Angular reads one on the first entry only. The pipe reads it the same
+  // way: the result is absolute either way.
+  describe('a leading slash on the first entry', () => {
+    it.each([
+      ['an entry of its own', ['/', 'users', 'create']],
+      ['the start of the first token', ['/users', 'create']],
+      ['the start of a first entry that holds the whole path', ['/users/create']],
+    ])('is accepted as %s', (_, commands) => {
+      language.set('de');
+      expect(pipe.transform(commands)).toEqual(['/', 'benutzer', 'erstellen']);
+    });
+
+    it('keeps the values of a whole path written into the first entry', () => {
+      language.set('de');
+      expect(pipe.transform(['/users/123', { sort: 'name' }])).toEqual([
+        '/',
+        'benutzer',
+        '123',
+        { sort: 'name' },
+      ]);
+    });
+
+    it('alone links to the root', () => {
+      expect(pipe.transform(['/'])).toEqual(['/']);
+    });
+
+    it('is not looked for on a later entry, which is a value', () => {
+      language.set('de');
+      expect(pipe.transform(['users', '/create'])).toEqual(['/', 'benutzer', '/create']);
+    });
+
+    it('is kept in a routeParam() value, which is written as it is', () => {
+      language.set('de');
+      expect(pipe.transform([routeParam('/users'), 'create'])).toEqual([
+        '/',
+        '/users',
+        'erstellen',
+      ]);
+    });
+  });
+
   it('gives no link for a missing command list, as routerLink does', () => {
     expect(pipe.transform(null)).toBeNull();
     expect(pipe.transform(undefined)).toBeNull();

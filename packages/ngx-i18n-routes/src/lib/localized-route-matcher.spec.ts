@@ -33,6 +33,11 @@ describe('createLocalizedSegmentMatcher', () => {
     expect(match('123')).toBeNull();
   });
 
+  it('is case-sensitive, as the router is for a plain path', () => {
+    expect(match('Users')).toBeNull();
+    expect(match('BENUTZER')).toBeNull();
+  });
+
   it('rejects an empty segment list', () => {
     expect(match()).toBeNull();
   });

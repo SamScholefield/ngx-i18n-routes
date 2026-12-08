@@ -23,8 +23,10 @@ A consumer declares, per path level, how a route segment is spelled in each lang
   re-run, no component teardown, browser history preserved.
 - **Deep-linking & auto-detection.** On first load the entry URL's language is detected and activated
   **before first paint** — open `/benutzer/alle` and it boots straight into German, no
-  default-then-flash. A URL that names no language (`/`) starts in the language the visitor's browser
-  prefers. See [Which language the app starts in](#which-language-the-app-starts-in).
+  default-then-flash. When your activator returns the load of the texts, as the ngx-translate
+  one-liner does, the first paint waits for them too. A URL that names no language (`/`) starts in the
+  language the visitor's browser prefers. See
+  [Which language the app starts in](#which-language-the-app-starts-in).
 - **Dynamic params pass straight through.** Localized matchers sit only on word segments; ids and
   slugs on their own `:id` level are copied verbatim (`42` stays `42`) and still bind to component
   inputs.
@@ -40,15 +42,16 @@ A consumer declares, per path level, how a route segment is spelled in each lang
 - **The parts a language switch would leave stale, covered.** Navigation highlighting that survives a
   switch (`isActive('users')`), a page title that is re-translated on a switch, and the announcer. See
   [Highlighting, title and announcements](#6-highlighting-title-and-announcements).
-- **Zoneless or zoned — same code.** The package carries no `NgZone` dependency. The active language is
-  an Angular **signal**, link re-spelling rides the template's normal reactivity, the URL updates run
-  off RxJS, and `<html lang>` is written the moment the language is set. It works identically under
-  `provideZonelessChangeDetection()` or classic zone.js.
-- **Cheap.** Route matching is an `O(1)` set lookup; switching language and navigating do a single
-  URL rebuild each; there are no timers, watchers, or polling. Under zoneless the link pipe only runs
-  when a view is actually checked. The code is about 7 kB gzipped once your build has stripped its
-  comments (the published file, documentation comments included, is about 21 kB gzipped), and
-  tree-shaking drops what you do not import.
+- **Zoneless or zone.js — same code.** The package never touches `NgZone`. The active language is an
+  Angular **signal**, link re-spelling rides the template's normal reactivity, the URL updates run off
+  RxJS, and `<html lang>` is written the moment the language is set. It is tested both ways: its own
+  tests and the demo run without zone.js, and the consumer app of the compatibility check runs with
+  and without it.
+- **Small and cheap.** Matching a route is a `Set` lookup per segment. Nothing polls or watches: the
+  URL is rebuilt only after a navigation and on a language switch. The whole package is **about 5 kB
+  minified and gzipped**, and about 4 kB when you use only the setup and the link pipe: the route
+  announcer and the cookie persistence are dropped by tree-shaking when you do not import them. See
+  [Size](#size) for the figures and how they were measured.
 - **Any location strategy.** The URL is read and written through Angular's `Location`, so hash
   routing (`withHashLocation()`) and an app served from a sub-path (`<base href="/app/">`) behave the
   same as an app at the root.
@@ -74,7 +77,9 @@ A consumer declares, per path level, how a route segment is spelled in each lang
   independent of when your translation files finish loading.
 - **A push-only activator bridges to your i18n library.** When the language changes, the service
   updates its signal, persists it, then calls *your* activator (`lang => translate.use(lang)`) to make
-  the text follow. Your i18n library never drives the language — it follows.
+  the text follow. Your i18n library never drives the language — it follows. At startup the activator
+  is called from an app initializer, and a promise or observable it returns is handed to Angular, which
+  holds the first component back until the texts are there.
 - **In-place URL rewriting.** A navigation listener and a language-change subscription rebuild the
   current URL in the target language and apply it with `Location.replaceState` (preserving
   `history.state`), so switching is cosmetic — no router navigation occurs.
@@ -94,8 +99,9 @@ npm install ngx-i18n-routes
 ```
 
 **Peer dependencies** (already in any Angular app — nothing new is pulled in): `@angular/common`,
-`@angular/core`, `@angular/router` (`>=21.1.0 <23.0.0`), and `rxjs` (`^7.8`). **No i18n library is
-added** as a dependency.
+`@angular/core`, `@angular/router` (`>=21.1.0 <23.0.0`), and `rxjs` (`^7.8`). The one direct
+dependency is `tslib`, which every Angular app has as well. **No i18n library is added** as a
+dependency.
 
 **Compatibility**
 
@@ -109,9 +115,12 @@ its own. Angular 23 is not in the range until it has been tested: npm will say s
 **Requirements**
 
 - Angular 21.1 or newer, with standalone bootstrap (`provideRouter`).
-- **`withComponentInputBinding()` enabled** — so `:id` params reach component inputs.
-- A runtime i18n library configured for the *text* (ngx-translate, Transloco, or your own). The
-  package handles the *URLs*; your i18n library handles the words.
+- Something that renders your *text* in the active language: ngx-translate, Transloco, or a store of
+  your own. The package handles the *URLs*; your i18n library handles the words.
+
+The package does not need `withComponentInputBinding()`. Enable it if your components take route
+parameters as inputs, as the examples below do: a parameter on its own `:id` level reaches the input
+in every language.
 
 ### 1. Declare your config
 
@@ -125,6 +134,7 @@ export type SupportedLanguage = 'en' | 'de';
 
 const dictionary = {
   users:  { en: 'users',  de: 'benutzer' },
+  list:   { en: 'list',   de: 'alle' },
   detail: { en: 'detail', de: 'details' },
 } satisfies RouteSegmentDictionary<SupportedLanguage>;
 
@@ -270,6 +280,9 @@ export class UserRow {
   and a navigation.
 - **Links are always absolute.** A token names one level of your route tree, so a list of tokens
   describes a path from the root. Relative links (`'../detail'`) are not built by the library.
+- **A leading slash is not needed, and is accepted.** `['/users', 'detail', id]`,
+  `['/', 'users', 'detail', id]` and `['users', 'detail', id]` give the same link through the pipe. As
+  in `routerLink`, only the first entry is read that way.
 
 ### 6. Highlighting, title and announcements
 
@@ -554,7 +567,7 @@ something already in memory (a profile loaded before bootstrap, a value from tra
 
 ### Writing the activator for your i18n library
 
-The activator is a **factory** returning a one-liner `(language) => void`. It runs in an injection
+The activator is a **factory** returning a one-liner that takes the language. It runs in an injection
 context, so it can `inject()` your service. It is **push-only** — the package owns the active language
 and calls your activator to make the text follow — and the language is already normalized, so the
 activator never needs the config.
@@ -590,21 +603,43 @@ routing.provide(() => {
 });
 ```
 
-**If your texts are loaded over the network, hold the first paint until they are here.** The package
-has the language itself in place before the first paint: the address, the links and `<html lang>` are
-right from the start. The texts are your i18n library's, and a page drawn before they arrive is
-empty, or in your fallback language when that file is the faster one. An app initializer that waits
-for the starting language closes the gap:
+#### Holding the first paint until the texts are here
+
+The package has the language itself in place before the first paint: the address, the links and
+`<html lang>` are right from the start. The texts are your i18n library's, and a page drawn before
+they arrive is empty, or in your fallback language when that file is the faster one.
+
+**Return the load from the activator and the first paint waits for it.** The activator may return a
+promise or an observable that stands for "the texts of this language are being loaded":
 
 ```ts
-// ngx-translate
-provideAppInitializer(() => {
-  const translate = inject(TranslateService);
-  const startingLanguage = routing.injectLanguage().current();
-  // A failed download must not keep the app from starting.
-  return firstValueFrom(translate.use(startingLanguage)).catch(() => undefined);
-}),
+// ngx-translate: use() returns an observable of the texts, so the one-liner already does it.
+return (language) => translate.use(language);
+
+// Transloco: setActiveLang() returns the service, so return the load yourself.
+return (language) => {
+  transloco.setActiveLang(language);
+  return transloco.load(language);
+};
 ```
+
+- **For the starting language** the application does not start until the promise resolves, or the
+  observable emits its first value or completes. This is the same in the browser and on the server, so
+  server-rendered HTML has its texts as well.
+- **On a switch nothing waits.** The address, the links and `<html lang>` change at once, and the
+  texts follow when they arrive. An observable is subscribed to on a switch as well, so one that does
+  its work on subscription runs every time.
+- **A failed load does not keep the application from starting.** A rejected promise or an observable
+  that errors goes to your `ErrorHandler`, at startup and on a switch, and the page is drawn with what
+  your i18n library has.
+- **There is no time limit.** A load that never settles keeps the application from starting, as any
+  app initializer would. If your texts may never arrive, put a limit on the load in the activator.
+- **To start without waiting,** return nothing: `(language) => { translate.use(language); }`. Any
+  value that is not a promise or an observable is ignored.
+
+The ngx-translate line is what the demo application runs, and the browser tests check its first paint
+with the translation file slowed down. The Transloco and custom examples in this section are sketches
+against those libraries' documented APIs.
 
 ### Server-side rendering (SSR)
 
@@ -616,8 +651,11 @@ was asked for.**
   no language is rendered in the language of the request's `Accept-Language` header; see
   [Which language the app starts in](#which-language-the-app-starts-in).
 - **Text.** Your activator is called on the server with that language, once per request, so your i18n
-  library renders the text in it. Make sure the library can load its translations on the server: an
-  HTTP loader needs an absolute URL there, or use a loader that reads the files directly.
+  library renders the text in it. When it returns the load of the texts, the server waits for it before
+  it renders; see
+  [Holding the first paint until the texts are here](#holding-the-first-paint-until-the-texts-are-here).
+  Make sure the library can load its translations on the server: an HTTP loader needs an absolute URL
+  there, or use a loader that reads the files directly.
 - **Links and `<html lang>`.** Every `localizedRoute` link in the HTML is spelled in that language, and
   `<html lang>` is set in the HTML that is sent.
 - **Hydration.** The browser starts from the same URL and resolves the same language, so the server
@@ -642,17 +680,76 @@ reads it from the request and renders the stored language itself. See
 `localStorage`, `replaceState` and the address-bar synchronisation are browser-only and are skipped on
 the server.
 
-### Zoneless apps
+### Zoneless apps, and apps with zone.js
 
-No extra configuration is needed. The package works identically with
-`provideZonelessChangeDetection()` and with zone.js, because it never touches `NgZone` — language is a
+No extra configuration is needed either way. The package never touches `NgZone` — language is a
 signal, link re-spelling rides normal template reactivity, URL updates run off RxJS, and `<html lang>`
-is written directly when the language is set.
+is written directly when the language is set. Deep links, a language switch and localized links are
+tested in an app without zone.js and in the same app with `provideZoneChangeDetection()`.
 
 > One caveat is on *your* side: for the translated **text** to refresh under zoneless, your i18n
 > library must schedule change detection on a language change (ngx-translate's `TranslatePipe`, for
 > example, calls `markForCheck()`). The localized **URLs and links** are handled by this package and
 > update regardless.
+
+---
+
+## Limitations and edge cases
+
+Each of these is pinned by a test, so none of them changes by accident.
+
+- **One page has several URLs.** Every language's spelling of a path resolves to the page, and so do
+  the token names themselves and any mix of them: `/users/list`, `/benutzer/alle` and `/users/alle`
+  are one page. That is what makes shared links work in any language, and it also means a search
+  engine can find the same page under more than one address. Say which one you mean: a
+  `rel="canonical"` link per page, and `hreflang` alternates built with
+  `router.serializeUrl(links.currentUrlIn(language))`.
+- **The language is not a prefix of the URL.** There is no `/de/…`. The language of a URL is read from
+  its spellings, so a URL whose segments are spelled the same in every language, or that consists of
+  parameters only, names no language. See
+  [Which language the app starts in](#which-language-the-app-starts-in) for what decides then.
+- **Matching is case-sensitive**, as it is for a plain `path` route. `/Users/list` does not match the
+  token `users` and goes to your wildcard route.
+- **A token is exactly one URL segment.** A spelling cannot contain a slash; the config check warns
+  about one that does. For two words, use a hyphen in the spelling or nest two levels.
+- **Named outlets are not re-spelled.** A route in a named outlet matches every spelling of its
+  token, like any other, and it stays open across a language switch. Only the primary outlet's part of
+  the address is re-spelled: `/users/list(side:help)` becomes `/benutzer/alle(side:help)`.
+- **The link pipe translates every string that is a token name.** In
+  `['users', 'detail', name] | localizedRoute` a `name` that happens to be `'list'` is translated. Wrap
+  values that come from data in `routeParam()`; `links.commands()` requires it, so there the compiler
+  catches it. A parameter value that is already in the URL is never touched, whatever it equals.
+- **Links are absolute.** Relative links (`'../detail'`) are not built by the library.
+- **A URL that only your wildcard route matches is left as written,** on arrival and on a language
+  switch, also where one of its segments happens to be a known spelling.
+- **What a language switch does to the router depends on the strategy.** Under the default
+  `'replace'` the address bar changes and the router's own state (`Router.url`, `ActivatedRoute`,
+  `routerLinkActive`) keeps the old spelling until the next navigation. Under `'navigate'` they agree,
+  and the guards and resolvers of the page run again. See
+  [`languageChangeStrategy`](#languagechangestrategy-replace-vs-navigate) for what each guarantees.
+- **A title produced by a resolver is not resolved again on a switch.** Use a translation key and a
+  `TitleStrategy`; see [Highlighting, title and announcements](#6-highlighting-title-and-announcements).
+- **The server cannot see `localStorage`.** A choice stored there is applied after hydration. Cookie
+  persistence closes the gap; see [SSR](#server-side-rendering-ssr).
+
+## Size
+
+Measured on 2026-12-07, on the build of this version:
+
+| | minified | minified and gzipped |
+|---|---|---|
+| The whole package | 15.0 kB | **5.1 kB** |
+| Setup and link pipe only (`createLocalizedRouting`, `LocalizedRoutePipe`) | 12.9 kB | 4.2 kB |
+| … with the route announcer | 14.1 kB | 4.8 kB |
+| … with cookie persistence | 13.6 kB | 4.5 kB |
+
+How: the published ES module is bundled for an application that imports those names, tree-shaken and
+minified with esbuild (the minifier Angular's application builder uses), then compressed with gzip.
+Angular, RxJS and tslib are not counted, since your app has them already. The file as published is
+larger, because it keeps its documentation comments for your editor: 78 kB, 22 kB gzipped.
+
+The repository's `tools/bundle-size.mjs` prints these figures, and CI fails when the whole package
+grows past 6 kB minified and gzipped.
 
 ---
 
@@ -671,6 +768,15 @@ instance, with `TLanguage` = `string`).
 | `set(language)` | `(language: TLanguage) => void` | Switch language: updates the signal synchronously (URLs/links re-spell immediately), stores the choice, activates your i18n library, then emits on `changes`. Unknown values normalize to the default. Calling it with the active language still stores the choice, without re-activating or emitting. |
 | `changes` | `Observable<TLanguage>` | Emits on every `set()` that changes the language. The starting language is not a change and is never emitted. |
 
+### `LanguageActivator`
+
+`(language: TLanguage) => unknown`: what the factory you pass to `routing.provide()` returns. It is
+called with the starting language when the app starts and with the new language on every switch. A
+promise or an observable it returns stands for the texts being loaded: the start of the application
+waits for it, a switch does not, and a failure goes to your `ErrorHandler`. Anything else it returns is
+ignored. See
+[Holding the first paint until the texts are here](#holding-the-first-paint-until-the-texts-are-here).
+
 ### `LocalizedRoutePipe` (`localizedRoute`)
 
 Builds a localized, absolute `routerLink` array — translating canonical tokens, passing everything
@@ -687,6 +793,10 @@ else through:
 | any other string, or a number | passed through (a parameter value) |
 | `routeParam(value)` | written as it is, even when the value equals a token name |
 | an object | passed through to the router (matrix parameters, for example) |
+
+The first entry may start with a slash, the way `routerLink` is usually written. It is then split at
+its slashes and each piece is handled as above: `['/users/detail', id]` is `['users', 'detail', id]`.
+A slash in a later entry is part of a value, which the router escapes.
 
 `null` or `undefined` instead of an array gives `null`, which `routerLink` renders as no link.
 
@@ -726,7 +836,8 @@ The link builder for code. See [Link to localized routes](#5-link-to-localized-r
 Returns the language a URL path is written in, or `config.defaultLanguage` when the URL names none
 (`/`, parameters only, or a tie). It looks at the URL only: no storage, no browser languages. Pass
 `routing.config`. Useful outside Angular's injection context, in a server redirect or a test, for
-example.
+example. An optional third argument is returned instead of `config.defaultLanguage` when the URL
+names none.
 
 ```ts
 detectLanguageFromUrl('/benutzer/details/42', routing.config); // 'de'
@@ -760,3 +871,13 @@ cannot change by accident.
 route's `data` under `i18nToken` and reads it back to re-spell URLs and to report the active tokens.
 You will see it in `ActivatedRoute.data`. Do not set that key yourself: a value passed to
 `routing.route()` under it is overwritten, and a value on a plain route would be taken for a token.
+
+---
+
+## Project
+
+- **Changes between versions:** [CHANGELOG.md](https://github.com/SamScholefield/ngx-i18n-routes/blob/main/CHANGELOG.md)
+- **Bugs and ideas:** [issues](https://github.com/SamScholefield/ngx-i18n-routes/issues)
+- **Contributing:** [CONTRIBUTING.md](https://github.com/SamScholefield/ngx-i18n-routes/blob/main/CONTRIBUTING.md)
+- **Security reports:** [SECURITY.md](https://github.com/SamScholefield/ngx-i18n-routes/blob/main/SECURITY.md)
+- **Licence:** MIT

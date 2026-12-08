@@ -112,13 +112,29 @@ export function localizeLinkParts(
   language: string,
   dictionary: RouteSegmentDictionary,
 ): unknown[] {
-  const commands = parts.map((part) => {
+  const commands = withFirstEntrySplit(parts).map((part) => {
     if (typeof part === 'string' && isRouteSegmentToken(part, dictionary)) {
       return translateSegment(part, language, dictionary);
     }
     return part instanceof MarkedRouteParam ? part.value : part;
   });
   return ['/', ...commands];
+}
+
+/**
+ * `routerLink` is usually written with a leading slash, and Angular reads one
+ * on the first entry only: `['/users', id]`, `['/', 'users']` and
+ * `['/users/detail', id]` all name a path from the root. The first entry is
+ * read the same way here: split at its slashes, so that each piece is a part
+ * like any other. Without this the slash would be taken for a value and
+ * escaped into the URL (`/%2F/users`).
+ */
+function withFirstEntrySplit(parts: readonly unknown[]): readonly unknown[] {
+  const [first, ...rest] = parts;
+  if (typeof first !== 'string' || !first.startsWith('/')) {
+    return parts;
+  }
+  return [...first.split('/').filter((piece) => piece !== ''), ...rest];
 }
 
 /** The one implementation behind every `routing.injectLinks()`. */

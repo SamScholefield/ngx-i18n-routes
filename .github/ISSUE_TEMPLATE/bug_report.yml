@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in ngx-i18n-routes does not work as its README says.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: How to reproduce it
+      description: >-
+        The smallest setup that shows it: the dictionary, the routes involved, the URL you opened and
+        the language you switched to. A link to a repository or a StackBlitz is ideal.
+    validations:
+      required: true
+  - type: input
+    id: package-version
+    attributes:
+      label: ngx-i18n-routes version
+    validations:
+      required: true
+  - type: input
+    id: angular-version
+    attributes:
+      label: Angular version
+    validations:
+      required: true
+  - type: dropdown
+    id: strategy
+    attributes:
+      label: languageChangeStrategy
+      options:
+        - "'replace' (the default)"
+        - "'navigate'"
+    validations:
+      required: true
+  - type: checkboxes
+    id: setup
+    attributes:
+      label: Your setup
+      description: Tick what applies.
+      options:
+        - label: Server-side rendering
+        - label: zone.js (the app does not use zoneless change detection)
+        - label: Hash routing or a base href other than "/"
+        - label: Cookie persistence or a persistence of your own

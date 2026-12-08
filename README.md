@@ -5,6 +5,10 @@ localized routing for Angular (URLs spelled per-language, e.g. `/users/detail/2`
 `/benutzer/details/2`, both resolving to the same component) with real-time,
 history-safe address-bar hot-swapping on language change.
 
+New here? [CONTRIBUTING.md](CONTRIBUTING.md) takes you from a clone to a green local run and through
+a change. Changes between releases are in [CHANGELOG.md](CHANGELOG.md), and security reports go
+through [SECURITY.md](SECURITY.md).
+
 ## Layout
 
 ```
@@ -12,6 +16,7 @@ packages/
 └─ ngx-i18n-routes/   # the publishable, fully i18n-agnostic library
 apps/
 └─ test-app/          # static localized-routing demo — also the install check (see below)
+tools/                # the checks CI runs on the built package (see the sections below)
 ```
 
 - The **package** ships no i18n adapter and no route data. The consumer calls one
@@ -71,9 +76,10 @@ nx serve test-app          # run the demo at http://localhost:4200
 nx build test-app          # production build (→ dist/apps/test-app)
 nx test test-app           # app tests
 nx e2e test-app            # browser tests of the built demo (Playwright, see below)
-nx run-many -t lint,test,build  # everything (this is what CI runs)
+nx run-many -t lint,test,build  # lint, unit tests and builds of both projects
 nx run ngx-i18n-routes:api-report         # check the public API against the committed report (CI runs it too)
 nx run ngx-i18n-routes:api-report:update  # accept an intended change to the public API
+nx run ngx-i18n-routes:package-check      # check the built package the way npm would publish it, and its size (CI runs it too)
 node tools/compat/check.mjs 22            # check the built library on an Angular version (see below)
 ```
 
@@ -90,6 +96,26 @@ each export by name, and [the API report](packages/ngx-i18n-routes/api-report/ng
 records the exported names and their signatures, generated from the built type definitions by
 [tools/api-report.mjs](tools/api-report.mjs). CI fails when a build's surface differs from the
 committed report, so a change to the public API always arrives as a reviewed diff of that file.
+
+## The package check
+
+`nx run ngx-i18n-routes:package-check` builds the library and looks at the result the way npm would
+publish it:
+
+- [publint](https://publint.dev) checks the manifest and that every file it points to is in the
+  tarball.
+- [Are the Types Wrong](https://arethetypeswrong.github.io) checks that TypeScript finds the type
+  definitions under each way of resolving the package. One finding is expected and switched off:
+  the package ships ES modules only, as every Angular library does, so `require()` cannot load it.
+
+It then measures the package ([tools/bundle-size.mjs](tools/bundle-size.mjs)): the published file, and
+what an application ships once it is minified and gzipped, in whole and for a part of the API. The run
+fails when the whole package is over 6 kB minified and gzipped. The package README quotes these
+figures in its Size section: when the budget has to move, correct them there too.
+
+The fields npm shows on the package page (description, keywords, licence, repository) are in
+`packages/ngx-i18n-routes/package.json`. `publishConfig` there makes a publish public and signed with
+provenance, which only works from the release workflow on GitHub Actions.
 
 ## Tests that guard types and coverage
 
@@ -140,6 +166,13 @@ compatibility check below is what shows that the published build still works on 
 version in use (22.7) supports Angular 19 to 21, so it fits; moving the workspace to Angular 22 would
 need Nx 24 and TypeScript 6, and is a job for the release that drops Angular 21.
 
+One more thing changes with that move. Angular 22 has a library builder of its own,
+`@angular/build:library`, and reports the ng-packagr builder as deprecated. The new builder does not
+read `ng-package.json`: it takes the entry point from an `exports` field in the library's source
+`package.json` (`"exports": { ".": "./src/index.ts" }`). The compatibility check already builds the
+library that way on Angular 22, so the source is known to build with it, and the package it produces
+has the same files and the same `exports` as today's.
+
 **The compatibility check** proves the range at both ends. `node tools/compat/check.mjs <version>`
 sets up a throwaway Angular CLI workspace outside this repository with that Angular version and the
 tools that belong to it, and then:
@@ -147,9 +180,11 @@ tools that belong to it, and then:
 1. installs the packed library, where npm checks the peer dependencies;
 2. builds [a small consumer app](tools/compat/fixture/app) against it for production, with the
    package's type definitions checked (`skipLibCheck` is off);
-3. runs the consumer app's tests;
+3. runs the consumer app's tests, each of them twice: in an app without zone.js and in one that
+   keeps zone.js for change detection;
 4. runs the library's own unit tests, compiled from source by that Angular version;
-5. builds the library from source with that version's ng-packagr.
+5. builds the library from source with that version's library builder: ng-packagr on Angular 21, and
+   `@angular/build:library` where the version has it (Angular 22).
 
 CI runs it on every pull request for `21.1.0`, the oldest version the range accepts, and for `22`,
 the newest release of the newest major. To run it yourself, build the library first:

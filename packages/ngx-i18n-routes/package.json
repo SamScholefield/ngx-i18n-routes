@@ -1,7 +1,35 @@
 {
   "name": "ngx-i18n-routes",
   "version": "0.0.1",
+  "description": "Localized routing for Angular: URLs spelled in the active language, with live, history-safe language switching.",
+  "keywords": [
+    "angular",
+    "router",
+    "routing",
+    "i18n",
+    "l10n",
+    "localization",
+    "localized-routes",
+    "translated-urls",
+    "multilingual",
+    "ngx-translate",
+    "transloco"
+  ],
   "license": "MIT",
+  "author": "Sam Scholefield",
+  "homepage": "https://github.com/SamScholefield/ngx-i18n-routes/tree/main/packages/ngx-i18n-routes#readme",
+  "bugs": {
+    "url": "https://github.com/SamScholefield/ngx-i18n-routes/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SamScholefield/ngx-i18n-routes.git",
+    "directory": "packages/ngx-i18n-routes"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "peerDependencies": {
     "@angular/common": ">=21.1.0 <23.0.0",
     "@angular/core": ">=21.1.0 <23.0.0",

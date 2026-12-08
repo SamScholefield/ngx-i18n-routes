@@ -68,6 +68,20 @@
         }
       },
       "cache": false
+    },
+    "package-check": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "commands": [
+          "publint dist/packages/ngx-i18n-routes --strict",
+          "attw --pack dist/packages/ngx-i18n-routes --ignore-rules cjs-resolves-to-esm",
+          "node tools/bundle-size.mjs --max-gzip 6000"
+        ],
+        "parallel": false,
+        "cwd": "{workspaceRoot}"
+      },
+      "cache": false
     }
   }
 }

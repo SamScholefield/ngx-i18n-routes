@@ -57,12 +57,12 @@
       },
       "smallFootprint": {
         "title": "Small footprint",
-        "desc": "~11 kB gzipped. Route matching uses Set lookups for O(1) segment resolution."
+        "desc": "About 5 kB minified and gzipped. Route matching is a Set lookup per segment."
       }
     },
     "quickstart": {
       "title": "Quick start",
-      "code": "// 1. Define a route dictionary\nconst dictionary = {\n  en: { roles: 'roles', users: 'users' },\n  de: { roles: 'rollen', users: 'benutzer' },\n};\n\n// 2. Provide the routing configuration\nprovideLocalizedRoutes(dictionary, { defaultLanguage: 'en' });\n\n// 3. Wrap your routes\nrouting.route('roles', { loadChildren: () => import('./roles.routes') });"
+      "code": "// 1. Declare the languages and how each route segment is spelled\nexport const routing = createLocalizedRouting({\n  supportedLanguages: ['en', 'de'],\n  dictionary: {\n    roles: { en: 'roles', de: 'rollen' },\n    users: { en: 'users', de: 'benutzer' },\n  },\n});\n\n// 2. Provide it: one line hands the language to your i18n library\nrouting.provide(() => {\n  const translate = inject(TranslateService);\n  return (language) => translate.use(language);\n});\n\n// 3. Wrap your routes\nrouting.route('roles', { loadChildren: () => import('./roles.routes') });"
     }
   },
   "pageNotFound": {

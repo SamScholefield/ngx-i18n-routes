@@ -5,6 +5,10 @@ localized routing for Angular (URLs spelled per-language, e.g. `/users/detail/2`
 `/benutzer/details/2`, both resolving to the same component) with real-time,
 history-safe address-bar hot-swapping on language change.
 
+New here? [CONTRIBUTING.md](CONTRIBUTING.md) takes you from a clone to a green local run and through
+a change. Changes between releases are in [CHANGELOG.md](CHANGELOG.md), and security reports go
+through [SECURITY.md](SECURITY.md).
+
 ## Layout
 
 ```
@@ -72,7 +76,7 @@ nx serve test-app          # run the demo at http://localhost:4200
 nx build test-app          # production build (→ dist/apps/test-app)
 nx test test-app           # app tests
 nx e2e test-app            # browser tests of the built demo (Playwright, see below)
-nx run-many -t lint,test,build  # everything (this is what CI runs)
+nx run-many -t lint,test,build  # lint, unit tests and builds of both projects
 nx run ngx-i18n-routes:api-report         # check the public API against the committed report (CI runs it too)
 nx run ngx-i18n-routes:api-report:update  # accept an intended change to the public API
 nx run ngx-i18n-routes:package-check      # check the built package the way npm would publish it, and its size (CI runs it too)

@@ -871,3 +871,13 @@ cannot change by accident.
 route's `data` under `i18nToken` and reads it back to re-spell URLs and to report the active tokens.
 You will see it in `ActivatedRoute.data`. Do not set that key yourself: a value passed to
 `routing.route()` under it is overwritten, and a value on a plain route would be taken for a token.
+
+---
+
+## Project
+
+- **Changes between versions:** [CHANGELOG.md](https://github.com/SamScholefield/ngx-i18n-routes/blob/main/CHANGELOG.md)
+- **Bugs and ideas:** [issues](https://github.com/SamScholefield/ngx-i18n-routes/issues)
+- **Contributing:** [CONTRIBUTING.md](https://github.com/SamScholefield/ngx-i18n-routes/blob/main/CONTRIBUTING.md)
+- **Security reports:** [SECURITY.md](https://github.com/SamScholefield/ngx-i18n-routes/blob/main/SECURITY.md)
+- **Licence:** MIT
